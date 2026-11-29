@@ -15,7 +15,7 @@
 
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
-        <PackageReference Include="TUnit" Version="1.88.1" />
+        <PackageReference Include="TUnit" Version="1.88.2" />
         <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
         <ProjectReference Include="../../src/DenpaHub/DenpaHub.csproj" />
     </ItemGroup>
