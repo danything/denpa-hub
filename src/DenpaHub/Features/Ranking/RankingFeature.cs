@@ -27,6 +27,7 @@ public static class RankingFeature
     {
         if (settings is null) return;
         services.AddSingleton(settings);
+        services.AddSingleton<RankingPolicyHolder>();
         services.AddSingleton<RankingStore>();
         services.AddSingleton<RankingBoard>();
         services.AddSingleton<RankingLimits>();

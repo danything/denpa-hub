@@ -311,7 +311,7 @@ public sealed class RankingStore : IDisposable
 
     /// <summary>
     /// **数を決める。** 終わって 8 日たち、もう票を受けない放送を、一覧と同じ決まりで番組にまとめ (<see cref="Grouping"/>)、
-    /// 4 つの数をそれぞれ 5 の倍数に切り下げて集計の表に書き、放送を消す。4 つとも 0 の番組は書かない。
+    /// 4 つの数をそれぞれ <see cref="Tallies.Step"/> の倍数に切り下げて集計の表に書き、放送を消す。4 つとも 0 の番組は書かない。
     /// 地域をまたいでまとめる相手がまだ票を受けている番組は、相手も 8 日たつまで待つ (まとめる前に一部だけを数えないため)
     /// </summary>
     (int Airings, int Tallies) Settle(long now, SqliteTransaction transaction)
@@ -325,7 +325,7 @@ public sealed class RankingStore : IDisposable
         {
             if (!group.TrueForAll(c => c.LastEnd <= cutoff)) continue;
             var sum = group.Aggregate(default(Counts), (s, c) => s + c.Counts);
-            var tally = new Counts(sum.Tokens, Round(sum.Homes), Round(sum.Recorded), Round(sum.Live), Round(sum.Timeshift));
+            var tally = new Counts(sum.Tokens, Tallies.Round(sum.Homes), Tallies.Round(sum.Recorded), Tallies.Round(sum.Live), Tallies.Round(sum.Timeshift));
             if (tally.Homes > 0 || tally.Recorded > 0 || tally.Live > 0 || tally.Timeshift > 0)
             {
                 WriteTally(group, tally, transaction);
@@ -394,9 +394,6 @@ public sealed class RankingStore : IDisposable
         command.Parameters.AddWithValue("$timeshift", tally.Timeshift);
         command.ExecuteNonQuery();
     }
-
-    /// <summary>5 の倍数に切り下げる。5 未満は 0 で、1・2 の家の数を見せない</summary>
-    public static int Round(int count) => count / RankingBoard.Step * RankingBoard.Step;
 
     /// <summary>表ごとの行の数。テストが、消す処理と取り消しのあとの行の数を確かめるのに使う</summary>
     internal long Count(string table)

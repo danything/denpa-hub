@@ -1,0 +1,20 @@
+# 番組ランキングの運営の方針 (RANKING_POLICY)。欄の意味は docs/ranking.md の「運営の方針」。
+# deployment.yaml が jikkyo-policy.yaml と一緒に /config にディレクトリで載せる (projected のボリューム。subPath を使わない。subPath だと書き換えが届かない)。
+# hub は 30 秒ごとにファイルの更新の時刻を見て読み直すので、Pod を入れ替えない (Reloader には見させない)。
+# 読み直したときに形が違えば、前の方針を使い続けて警告を 1 回出す (ranking policy not reloaded)。
+#
+# - minHomes は一覧に出す番組の家の数の下限。1 つのトークンだけで、denpa の「受信できない局」の行に好きな番組名を出せないよう、2 より下げない
+# - 順位に出た番組名を隠すときは、GET /ranking の name と同じ文字を hiddenNames に足す。読み直したら、次の毎時 0 分を待たずに一覧から外れる
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: denpa-hub-ranking-policy
+  namespace: denpa-hub
+  annotations:
+    reloader.stakater.com/ignore: "true"
+data:
+  ranking-policy.json: |
+    {
+      "minHomes": 2,
+      "hiddenNames": []
+    }

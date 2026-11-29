@@ -6,8 +6,9 @@
 # 設定のうちリポジトリに書いてよいものはここに、書かないもの (シークレットとニコニコ固有の値) は
 # SOPS で暗号化した secrets.sops.yaml・live.sops.yaml・jikkyo.sops.yaml から sops-secrets-operator が作る Secret denpa-hub・denpa-hub-live・denpa-hub-jikkyo にあり、envFrom で全部読む。
 # ランキングの印の鍵 RANKING_MARK_KEY も Secret denpa-hub にある。**ランキングの入ったイメージは、RANKING_DATA があるのに鍵が無いと起動しない。**
+# 方針のファイル (RANKING_POLICY) が要るのは v0.7.0 より後のイメージで、v0.7.0 は RANKING_POLICY を読まない。
 # 実況も同じく、JIKKYO_DATA があるのに JIKKYO_KEY (Secret denpa-hub-jikkyo) か方針のファイルが無いと起動しない。
-# Secret の値を書き換えると、Reloader の注釈で Pod が入れ替わる。実況の運営の方針 (jikkyo-policy.yaml の ConfigMap) は入れ替えずに hub が読み直す。
+# Secret の値を書き換えると、Reloader の注釈で Pod が入れ替わる。運営の方針 (jikkyo-policy.yaml・ranking-policy.yaml の ConfigMap) は入れ替えずに hub が読み直す。
 #
 # イメージは v* のタグを push すると CI が ghcr.io に出す。入れ替えるときはタグと digest を両方書き換える。
 # ghcr.io のパッケージは公開 (danything の既定) なので imagePullSecrets は要らない
@@ -100,10 +101,13 @@ spec:
             # 番組ランキングのデータ。鍵 (RANKING_MARK_KEY) は Secret denpa-hub から読む
             - name: RANKING_DATA
               value: /data/ranking.db
+            # 番組ランキングの運営の方針 (ranking-policy.yaml の ConfigMap を /config に載せたもの)
+            - name: RANKING_POLICY
+              value: /config/ranking-policy.json
             # 実況のコメントの中継のデータ。ランキングと同じ PVC の別のファイル。鍵 (JIKKYO_KEY) は Secret denpa-hub-jikkyo から読む
             - name: JIKKYO_DATA
               value: /data/jikkyo.db
-            # 運営の方針 (jikkyo-policy.yaml の ConfigMap をディレクトリで載せたもの)
+            # 実況の運営の方針 (jikkyo-policy.yaml の ConfigMap を /config に載せたもの)
             - name: JIKKYO_POLICY
               value: /config/jikkyo-policy.json
             # GC のヒープの上限。メモリの上限 (384Mi) の 8 割 (16 進で書く。0x13333333 = 322122547 バイト)。
@@ -126,8 +130,8 @@ spec:
             # 書けるのはここだけ (ルートは読み取り専用のまま)
             - name: data
               mountPath: /data
-            # subPath を使わずにディレクトリで載せる (subPath だと ConfigMap の書き換えが届かない)
-            - name: jikkyo-policy
+            # 運営の方針。subPath を使わずにディレクトリで載せる (subPath だと ConfigMap の書き換えが届かない)
+            - name: policies
               mountPath: /config
               readOnly: true
           readinessProbe:
@@ -151,6 +155,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: denpa-hub-data
-        - name: jikkyo-policy
-          configMap:
-            name: denpa-hub-jikkyo-policy
+        # 2 つの ConfigMap を /config の 1 つのディレクトリにまとめる。projected のボリュームも、ConfigMap の書き換えを kubelet が載せ替える
+        - name: policies
+          projected:
+            sources:
+              - configMap:
+                  name: denpa-hub-jikkyo-policy
+              - configMap:
+                  name: denpa-hub-ranking-policy

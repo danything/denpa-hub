@@ -9,7 +9,7 @@ denpa は家ごとに置く録画サーバなので、家ごとにアドレス�
 | 機能                       | 説明                                                                                                  | 文書                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | ニコニコ OAuth の中継      | denpa の利用者が自分のニコニコのアカウントでニコニコ実況に書き込めるよう、認可・トークンの更新・実況の視聴の接続先を中継する | [docs/niconico.md](docs/niconico.md) |
-| 番組ランキング             | 参加した denpa の予約とライブの視聴を放送ごとに家の数で数え、人気の番組の順位を返す。録画・ライブ・タイムシフトの家の数を、外部に示す集計として残す。地上波の同時ネットは地域をまたいで 1 つの番組にまとめる | [docs/ranking.md](docs/ranking.md)   |
+| 番組ランキング             | 参加した denpa の予約とライブの視聴を放送ごとに家の数で数え、人気の番組の順位を返す。録画・ライブ・タイムシフトの家の数を、外部に示す集計として残す。地上波の同時ネットは地域をまたいで 1 つの番組にまとめる。運営の方針はファイルで渡す | [docs/ranking.md](docs/ranking.md)   |
 | 実況のコメントの中継     | NX-Jikkyo のコメントを局ごとに 1 本で受けて各家庭の denpa に配り、過去ログをまとめて取得して持つ。hub の独自コメントを受けて保存・配り、NX-Jikkyo にも書く。運営の方針はファイルで渡す | [docs/jikkyo.md](docs/jikkyo.md)・[docs/rules.md](docs/rules.md) (投稿の決まり) |
 
 機能は `src/DenpaHub/Features/<名前>/` にまとめ、`Hub.cs` で足します。機能をまたぐもの (ログの出力レベル・応答のヘッダ・エラーの JSON・プロキシ・
@@ -58,11 +58,12 @@ main の `deploy/*.yaml` をそのまま同期します (Helm は使わない)�
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `argocd.yaml`         | ApplicationSet が読む、この置き場の設定 (namespace `denpa-hub`)                                   |
 | `namespace.yaml`      | PSA を restricted にするラベル                                                                    |
-| `deployment.yaml`     | Deployment・Service・ランキングと実況のデータの PVC。`PUBLIC_ORIGIN`・`TRUSTED_PROXIES`・`RANKING_DATA`・`JIKKYO_DATA`・`JIKKYO_POLICY` とイメージ (タグと digest) はここ |
+| `deployment.yaml`     | Deployment・Service・ランキングと実況のデータの PVC。`PUBLIC_ORIGIN`・`TRUSTED_PROXIES`・`RANKING_DATA`・`RANKING_POLICY`・`JIKKYO_DATA`・`JIKKYO_POLICY` とイメージ (タグと digest) はここ |
 | `secrets.sops.yaml`   | SopsSecret。SOPS で暗号化した値から、sops-secrets-operator が Secret `denpa-hub` を作る |
 | `live.sops.yaml`      | SopsSecret。実況の番組と視聴の接続先を引く設定の Secret `denpa-hub-live`                    |
 | `jikkyo.sops.yaml`    | SopsSecret。実況のコメントの中継の鍵 `JIKKYO_KEY` の Secret `denpa-hub-jikkyo`               |
 | `jikkyo-policy.yaml`  | 実況のコメントの中継の運営の方針 (`JIKKYO_POLICY` の JSON) の ConfigMap                       |
+| `ranking-policy.yaml` | 番組ランキングの運営の方針 (`RANKING_POLICY` の JSON) の ConfigMap                            |
 | `httproute.yaml`      | Gateway `kube-system/doany` の `https` のリスナーに `dh.doany.io` を載せる (Cloudflare を通す)。`/jikkyo/` だけは応答の時間の上限を外す |
 | `network-policy.yaml` | 届く相手を Gateway とノードに絞る CiliumNetworkPolicy                                             |
 
@@ -72,13 +73,18 @@ main の `deploy/*.yaml` をそのまま同期します (Helm は使わない)�
 `tools/t sops edit deploy/<ファイル>` で開きます (鍵は `.sops.yaml`)。
 番組ランキングの印の鍵 `RANKING_MARK_KEY` ([docs/ranking.md](docs/ranking.md#データの持ち方)) も `secrets.sops.yaml` にあります。
 `deployment.yaml` は `RANKING_DATA` を渡すので、鍵を消すとランキングの入ったイメージは起動しません。
+ランキングの運営の方針 (一覧の下限と、出さない番組名) は `ranking-policy.yaml` の ConfigMap です。v0.7.0 より後のイメージは、`RANKING_POLICY` のファイルが無いと起動しません。
 ghcr.io のパッケージは公開なので、引くための資格情報は要りません。
+
+`/config` には、`jikkyo-policy.yaml` と `ranking-policy.yaml` の 2 つの ConfigMap を projected のボリュームでまとめてディレクトリで載せます (`subPath` だと書き換えが届かない)。
+書き換えて main に入れると、kubelet がファイルを載せ替えたあと (1 分ほど)、hub が 30 秒以内に読み直します (Pod は入れ替えない)。
+
+使われ方の数 (トークンや書き込みの件数) は、`kubectl exec -n denpa-hub deploy/denpa-hub -- /app/denpa-hub stats` で読みます ([docs/ranking.md](docs/ranking.md#使われ方の数)・[docs/jikkyo.md](docs/jikkyo.md#使われ方の数))。
 
 実況のコメントの中継 ([docs/jikkyo.md](docs/jikkyo.md)) は v0.7.0 から入っています。
 
 - 鍵 `JIKKYO_KEY` は `jikkyo.sops.yaml` にあります。`deployment.yaml` は `JIKKYO_DATA` (ランキングと同じ PVC の `/data/jikkyo.db`) を渡すので、鍵を消すと起動しません
-- 運営の方針は `jikkyo-policy.yaml` の ConfigMap を `/config` にディレクトリで載せます (`subPath` だと書き換えが届かない)。
-  書き換えて main に入れると、kubelet がファイルを載せ替えたあと (1 分ほど)、hub が 30 秒以内に読み直します (Pod は入れ替えない)
+- 運営の方針は `jikkyo-policy.yaml` の ConfigMap です (載せ方と読み直しは上のとおり)
 - メモリの上限は 384Mi、`DOTNET_GCHeapHardLimit` はその 8 割です (過去ログのキャッシュと局ごとの控えのぶん)
 - `httproute.yaml` は `/jikkyo/` だけ Gateway の既定の 15 秒の上限を外します。SSE (`/jikkyo/channels/*/live`) は 15 秒ごとに ping を送るので、Cloudflare の 100 秒の無通信の切断にも掛かりません
 - denpa より先に出します。hub が `/jikkyo/*` を持たない間、新しい denpa はコメントを流せません
@@ -103,7 +109,7 @@ docker build -t denpa-hub:local .
 
 テストは偽のニコニコ (OAuth 2.0 の認可サーバと、パスも応答の形も偽物の実況の API) を同じプロセスに立て、連携の全体 (認可 → 同意 → コールバック → トークンの交換 → 暗号化して返す) と、
 更新・実況の接続先の中継・戻り先の検査・ログに秘密が出ないことを確かめます。
-ランキングは一時の場所に SQLite のファイルを作り、トークンの発行から票・順位・取り消し・消す処理・集計の表に移す処理と読み出しまでを確かめます。
+ランキングは一時の場所に SQLite のファイルを作り、トークンの発行から票・順位・取り消し・消す処理・集計の表に移す処理と読み出し・方針の読み直し・使われ方の数までを確かめます。
 実況は偽の NX-Jikkyo (視聴とコメントの WebSocket。投稿者の ID は本物と同じく Cookie の SHA-1) と偽の過去ログ API を同じプロセスに立て、購読・書き込みと中継・二重にしないこと・過去ログのキャッシュ・方針の読み直しを確かめます。
 
 CI (`.github/workflows/ci.yml`) は PR と main で build・テスト・イメージの組み立てを回し、`v*` のタグを push したときだけイメージを ghcr.io に push します。
