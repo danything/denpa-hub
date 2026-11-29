@@ -260,7 +260,7 @@ Content-Type: application/json
 - `affiliation` は地上波の系列 (「NHK総合」「NHK Eテレ」「日本テレビ系」「テレビ朝日系」「TBS 系」「テレビ東京系」「フジテレビ系」。独立局と BS・CS は null)、
   `region` は地上波の放送の地域の名前 (「関東広域」など。BS・CS と、地域の表に無い地域は null) です。受信できない番組の行に使います
 - 並びは `votes` の多い順で、同じ数の中は始まりの早い順です。`rank` は 1 から振った並びの順です
-- 運営の方針にある `hiddenNames` にある名前の番組は出しません ([運営の方針](#運営の方針))
+- 運営の方針の `hiddenNames` に入っている名前の番組は出しません ([運営の方針](#運営の方針))
 - 入れるのは、これから・放送中と、終わって 24 時間以内の放送です
 - 検索の結果を並べ替えるときは、denpa が手元の番組と `airings` を突き合わせます。言葉は hub へ送りません
 - **順位は毎時 0 分に作り直してメモリに置き (決まった)、全部のトークンに同じものを返します。** 起動したときにも 1 回作ります。上の 300 件だけを持ちます。
@@ -455,7 +455,7 @@ kubectl exec -n denpa-hub deploy/denpa-hub -- /app/denpa-hub stats
 | `ranking_tokens_sent_7d`    | 最後に送ったのが 7 日以内のトークン (順位を見られるトークン)                                 |
 | `ranking_tokens_never_sent` | 発行したまま一度も送っていないトークン                                                       |
 | `ranking_airings`           | 票の入っている放送 (`airings` の行。終わって 8 日までの放送)                                 |
-| `ranking_min_homes`         | 運営の方針にある `minHomes`                                                                      |
+| `ranking_min_homes`         | 運営の方針にある `minHomes`                                                                    |
 | `ranking_airings_min_homes` | 一覧の数が `minHomes` 以上の放送。地域をまたいでまとめる前の、放送ごとの数                   |
 | `ranking_tallies`           | 集計の表の行                                                                                 |
 
