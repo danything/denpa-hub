@@ -73,21 +73,24 @@ jobs:
           echo "$out"
           test "$status" = 1
           echo "$out" | grep -q "PUBLIC_ORIGIN"
-      # ランキングを入れて動かし、AOT の実行ファイルが組み込みの SQLite を読めること (= distroless の上でデータを書けること) を見る。
+      # ランキングを入れて動かし、方針のファイルを読み、AOT の実行ファイルが組み込みの SQLite を読めること (= distroless の上でデータを書けること) を見る。
       # 本番と同じく、ルートは読み取り専用で、書けるのはデータの置き場だけ
       - name: Smoke (ranking)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -eu
           key=$(openssl rand -base64 32)
+          mkdir -p "$RUNNER_TEMP/ranking"
+          echo '{"minHomes":2,"hiddenNames":[]}' > "$RUNNER_TEMP/ranking/policy.json"
           docker run -d --name smoke -p 8080:8080 --read-only --tmpfs /data:uid=65532,gid=65532 \
+            -v "$RUNNER_TEMP/ranking:/config:ro" \
             -e PUBLIC_ORIGIN=https://hub.example.jp \
             -e NICONICO_STATE_KEY="$key" -e NICONICO_CLIENT_ID=smoke -e NICONICO_CLIENT_SECRET=smoke \
             -e NICONICO_AUTHORIZE_URL=https://provider.example/authorize -e NICONICO_TOKEN_URL=https://provider.example/token \
             -e NICONICO_LIVE_CHANNELS=jk1=ch1 \
             -e 'NICONICO_LIVE_PROGRAM_URL=https://provider.example/program?ch={channel}' -e NICONICO_LIVE_PROGRAM_FIELD=/program \
             -e 'NICONICO_LIVE_WATCH_URL=https://provider.example/watch?program={program}&user={user}' \
-            -e RANKING_DATA=/data/ranking.db -e RANKING_MARK_KEY="$key" \
+            -e RANKING_DATA=/data/ranking.db -e RANKING_MARK_KEY="$key" -e RANKING_POLICY=/config/policy.json \
             "ghcr.io/${{ github.repository }}:ci"
           for _ in $(seq 30); do curl -fsS http://localhost:8080/healthz >/dev/null 2>&1 && break; sleep 1; done
           token=$(curl -fsS -X POST http://localhost:8080/ranking/tokens | sed -E 's/.*"token":"([^"]+)".*/\1/')
@@ -99,6 +102,10 @@ jobs:
           docker logs smoke 2>&1 | grep -q "ranking votes: add=1"
           # 外部に示す集計の読み出し (同じ実行ファイルを引数付きで、動いているコンテナの中で動かす)
           docker exec smoke /app/denpa-hub tallies --from 2026-11-01 | grep -qF '"tallies": []'
+          # 使われ方の数の読み出し (1 つのトークンが 1 つの放送に票を入れた)
+          docker exec smoke /app/denpa-hub stats > "$RUNNER_TEMP/ranking/stats.tsv"
+          grep -qx "$(printf 'ranking_tokens\t1')" "$RUNNER_TEMP/ranking/stats.tsv"
+          grep -qx "$(printf 'ranking_airings\t1')" "$RUNNER_TEMP/ranking/stats.tsv"
           docker rm -f smoke
       # 実況のコメントの中継を入れて動かし、方針のファイルを読み、独自コメントを SQLite に書けることを見る。
       # NX-Jikkyo と過去ログ API には繋がない (購読と過去ログは呼ばず、中継は方針で切る)
@@ -130,4 +137,8 @@ jobs:
           # 削除依頼を調べるときの読み出し (同じ実行ファイルを引数付きで、動いているコンテナの中で動かす)
           docker exec smoke-jikkyo /app/denpa-hub comments jk1 "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" "$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" \
             | grep -qF 'スモーク'
+          # 使われ方の数の読み出し (ランキングを入れていないので、実況の数だけ)
+          docker exec smoke-jikkyo /app/denpa-hub stats > "$RUNNER_TEMP/jikkyo/stats.tsv"
+          grep -qx "$(printf 'jikkyo_comments_24h\t1')" "$RUNNER_TEMP/jikkyo/stats.tsv"
+          if grep -q '^ranking_' "$RUNNER_TEMP/jikkyo/stats.tsv"; then exit 1; fi
           docker rm -f smoke-jikkyo

@@ -15,6 +15,15 @@ public static class Tallies
 {
     public const string Command = "tallies";
 
+    /// <summary>
+    /// 集計の表の数の刻み。4 つの数をそれぞれこの倍数に切り下げるので、これより少ない数は 0 になる。
+    /// 外部に示す数で、少ない家の組を見せないため。一覧 (<c>GET /ranking</c>) の数は切り下げず、下限は運営の方針にある <c>minHomes</c>
+    /// </summary>
+    public const int Step = 5;
+
+    /// <summary><see cref="Step"/> の倍数に切り下げる (5 未満は 0)</summary>
+    public static int Round(int count) => count / Step * Step;
+
     static readonly TimeSpan Japan = TimeSpan.FromHours(9);
 
     /// <summary>引数を読んで書き出す。終了コードを返す (引数か設定の誤りは 2)</summary>

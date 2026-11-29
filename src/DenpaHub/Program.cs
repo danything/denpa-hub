@@ -44,6 +44,25 @@ if (args is [CommentsCli.Command, ..])
     }
 }
 
+// 使われ方の数を読み出す (Doa がコンテナの中で動かす)。サーバは立てない
+if (args is [Stats.Command, ..])
+{
+    try
+    {
+        return Stats.Run(args, RankingSettings.Load(env), JikkyoSettings.Load(env), DateTimeOffset.UtcNow, Console.Out, Console.Error);
+    }
+    catch (SettingsException e)
+    {
+        Console.Error.WriteLine($"設定の誤り: {e.Message}");
+        return 2;
+    }
+    catch (SqliteException e)
+    {
+        Console.Error.WriteLine($"RANKING_DATA か JIKKYO_DATA のファイルを読めません (SQLite のエラー {e.SqliteErrorCode})");
+        return 1;
+    }
+}
+
 HubSettings hub;
 NiconicoSettings niconico;
 RankingSettings? ranking;
@@ -64,10 +83,16 @@ catch (SettingsException e)
 var app = Hub.Build(WebApplication.CreateSlimBuilder(args), hub, niconico, ranking: ranking, jikkyo: jikkyo);
 if (ranking is not null)
 {
-    // データのファイルは起動のときに開く。開けなければ、設定の誤りと同じく名前だけを書いて止まる
+    // 方針のファイルとデータのファイルは起動のときに読む。読めなければ、設定の誤りと同じく名前だけを書いて止まる
     try
     {
+        app.Services.GetRequiredService<RankingPolicyHolder>();
         app.Services.GetRequiredService<RankingStore>();
+    }
+    catch (SettingsException e)
+    {
+        Console.Error.WriteLine($"設定の誤り: {e.Message}");
+        return 1;
     }
     catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
     {

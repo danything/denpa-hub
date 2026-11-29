@@ -387,4 +387,32 @@ public class JikkyoTests
         await Assert.That(Policy.Fold("ＡＢＣ")).IsEqualTo("abc");
         await Assert.That(Policy.Fold("ネタバレ")).IsEqualTo("ねたばれ");
     }
+
+    [Test]
+    public async Task 使われ方の数のコマンドは実況の件数だけを書く()
+    {
+        await using var h = await JikkyoHarness.StartAsync();
+        var first = await h.IssueAsync();
+        var second = await h.IssueAsync();
+        await h.IssueAsync();
+        using (var a = await h.PostAsync(first, "ひとつめ")) await Assert.That(a.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using (var b = await h.PostAsync(second, "ふたつめ", author: "BBBBBBBBBBBBBBBBBBBBBB")) await Assert.That(b.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        h.Hub.Time.Now += TimeSpan.FromSeconds(5);
+        using (var c = await h.PostAsync(first, "みっつめ")) await Assert.That(c.StatusCode).IsEqualTo(HttpStatusCode.OK);
+
+        var settings = h.Hub.App.Services.GetRequiredService<JikkyoSettings>();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        // 2 日あとに読む。24 時間より前の書き込みは 24 時間の数に入らない
+        await Assert.That(Stats.Run(["stats"], null, settings, h.Hub.Time.Now.AddDays(2), output, error)).IsEqualTo(0);
+        await Assert.That(output.ToString().ReplaceLineEndings("\n")).IsEqualTo("""
+            jikkyo_tokens	3
+            jikkyo_tokens_used_7d	3
+            jikkyo_comments_24h	0
+            jikkyo_comments_7d	3
+            jikkyo_homes_7d	2
+            jikkyo_authors_7d	2
+
+            """);
+    }
 }
