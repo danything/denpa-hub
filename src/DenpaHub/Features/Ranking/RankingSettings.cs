@@ -3,7 +3,7 @@ namespace DenpaHub.Features.Ranking;
 /// <summary>番組ランキングの設定。名前と意味は docs/ranking.md の「データの持ち方」</summary>
 /// <param name="DataPath">SQLite のファイルの場所</param>
 /// <param name="MarkKey">二重に数えない印を作る鍵 (32 バイト)</param>
-/// <param name="PolicyPath">運営の方針の JSON のファイル</param>
+/// <param name="PolicyPath">運営の方針を書いた JSON のファイル</param>
 public sealed record RankingSettings(string DataPath, byte[] MarkKey, string PolicyPath)
 {
     /// <summary><c>RANKING_DATA</c> が無ければ null (この機能を外す)</summary>

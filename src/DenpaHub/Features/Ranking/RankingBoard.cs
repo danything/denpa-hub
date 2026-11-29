@@ -19,12 +19,12 @@ public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy,
     static readonly TimeSpan Japan = TimeSpan.FromHours(9);
 
     /// <summary>
-    /// いま返している順位と、その元にした番組。<paramref name="Programs"/> は読んだときの方針の下限以上の番組の全部で、
+    /// いま返している順位と、その元にした番組。<paramref name="Programs"/> は、読んだときに方針の下限以上だった番組の全部で、
     /// 方針が変わったときに読み直さずに並べ直すのに使う
     /// </summary>
     sealed record Snapshot(DateTimeOffset GeneratedAt, IReadOnlyList<Entry> Entries, IReadOnlyList<Listed> Programs);
 
-    /// <summary>まとめた番組 1 つ。<paramref name="Homes"/> はまとめた放送の一覧の数の合計</summary>
+    /// <summary>まとめた番組 1 つ。<paramref name="Homes"/> は、まとめた放送それぞれの一覧の数を足したもの</summary>
     sealed record Listed(int Homes, Candidate Lead, IReadOnlyList<Candidate> Airings, string? Affiliation);
 
     /// <summary>順位の 1 件。<paramref name="Lead"/> は名前とジャンルを出す放送 (まとめた中で一覧の数のいちばん多いもの)</summary>

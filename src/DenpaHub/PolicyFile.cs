@@ -6,7 +6,7 @@ namespace DenpaHub;
 public sealed class PolicyException(string message) : Exception(message);
 
 /// <summary>
-/// 運営の方針の JSON のファイル (<c>JIKKYO_POLICY</c>・<c>RANKING_POLICY</c>)。運営者が決めることはここに置き、コードには書かない。
+/// 運営の方針を書いた JSON のファイル (<c>JIKKYO_POLICY</c>・<c>RANKING_POLICY</c>)。運営者が決めることはここに置き、コードには書かない。
 /// ファイルの更新の時刻を見て、変わっていたら読み直す (呼ぶのは各機能の定期の処理で、30 秒ごと)。
 /// 起動のときに読めなければ設定の誤りにする。動いている間に読めなくなったら、前のものを使い続ける
 /// </summary>

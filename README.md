@@ -63,7 +63,7 @@ main の `deploy/*.yaml` をそのまま同期します (Helm は使わない)�
 | `live.sops.yaml`      | SopsSecret。実況の番組と視聴の接続先を引く設定の Secret `denpa-hub-live`                    |
 | `jikkyo.sops.yaml`    | SopsSecret。実況のコメントの中継の鍵 `JIKKYO_KEY` の Secret `denpa-hub-jikkyo`               |
 | `jikkyo-policy.yaml`  | 実況のコメントの中継の運営の方針 (`JIKKYO_POLICY` の JSON) の ConfigMap                       |
-| `ranking-policy.yaml` | 番組ランキングの運営の方針 (`RANKING_POLICY` の JSON) の ConfigMap                            |
+| `ranking-policy.yaml` | 番組ランキングで運営者が決めること (`RANKING_POLICY` の JSON) を入れた ConfigMap              |
 | `httproute.yaml`      | Gateway `kube-system/doany` の `https` のリスナーに `dh.doany.io` を載せる (Cloudflare を通す)。`/jikkyo/` だけは応答の時間の上限を外す |
 | `network-policy.yaml` | 届く相手を Gateway とノードに絞る CiliumNetworkPolicy                                             |
 

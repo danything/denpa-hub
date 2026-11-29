@@ -17,7 +17,7 @@ public static class Tallies
 
     /// <summary>
     /// 集計の表の数の刻み。4 つの数をそれぞれこの倍数に切り下げるので、これより少ない数は 0 になる。
-    /// 外部に示す数で、少ない家の組を見せないため。一覧 (<c>GET /ranking</c>) の数は切り下げず、下限は運営の方針の <c>minHomes</c>
+    /// 外部に示す数で、少ない家の組を見せないため。一覧 (<c>GET /ranking</c>) の数は切り下げず、下限は運営の方針にある <c>minHomes</c>
     /// </summary>
     public const int Step = 5;
 
