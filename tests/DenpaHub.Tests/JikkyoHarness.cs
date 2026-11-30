@@ -196,8 +196,10 @@ sealed class JikkyoHarness : IAsyncDisposable
     /// <summary>方針を書き換えて、読み直しを 1 回動かす</summary>
     public async Task SetPolicyAsync(string json)
     {
+        // 更新の時刻は戻す。ConfigMap のシンボリックリンクと同じく、時刻が変わらなくても中身で読み直すことを確かめる
+        var stamp = File.GetLastWriteTimeUtc(PolicyPath);
         await File.WriteAllTextAsync(PolicyPath, json);
-        File.SetLastWriteTimeUtc(PolicyPath, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref nextClient)));
+        File.SetLastWriteTimeUtc(PolicyPath, stamp);
         var worker = Hub.App.Services.GetServices<IHostedService>().OfType<JikkyoWorker>().Single();
         var cleaned = DateTimeOffset.MaxValue;
         worker.Run(ref cleaned);

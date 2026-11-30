@@ -1,6 +1,6 @@
 # 実況のコメントの中継の運営の方針 (JIKKYO_POLICY)。欄の意味は docs/jikkyo.md の「運営の方針」、書く人に示す決まりは docs/rules.md。
 # deployment.yaml が ranking-policy.yaml と一緒に /config にディレクトリで載せる (projected のボリューム。subPath を使わない。subPath だと書き換えが届かない)。
-# hub は 30 秒ごとにファイルの更新の時刻を見て読み直すので、Pod を入れ替えない (Reloader には見させない)。
+# hub は 30 秒ごとにファイルの中身を前と比べて読み直すので、Pod を入れ替えない (Reloader には見させない)。
 # 読み直したときに形が違えば、前の方針を使い続けて警告を 1 回出す (jikkyo policy not reloaded)。
 #
 # - retentionDays は docs/rules.md に書いた日数 (30 日) と同じにする
