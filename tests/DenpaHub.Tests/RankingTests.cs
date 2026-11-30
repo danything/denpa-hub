@@ -25,7 +25,6 @@ sealed class RankingHarness : IAsyncDisposable
     public RankingStore Store => Hub.App.Services.GetRequiredService<RankingStore>();
     public RankingSettings Settings => Hub.App.Services.GetRequiredService<RankingSettings>();
     int nextClient;
-    int nextStamp;
 
     /// <summary>方針の JSON。既定は本番 (deploy/ranking-policy.yaml) と同じ</summary>
     public static string PolicyJson(int minHomes = 2, string hiddenNames = "") => $$"""{"minHomes": {{minHomes}}, "hiddenNames": [{{hiddenNames}}]}""";
@@ -46,8 +45,10 @@ sealed class RankingHarness : IAsyncDisposable
     /// <summary>方針を書き換えて、読み直しを 1 回動かす (毎時 0 分の前に。票は読み直さない)</summary>
     public async Task SetPolicyAsync(string json)
     {
+        // 更新の時刻は戻す。ConfigMap のシンボリックリンクと同じく、時刻が変わらなくても中身で読み直すことを確かめる
+        var stamp = File.GetLastWriteTimeUtc(PolicyPath);
         await File.WriteAllTextAsync(PolicyPath, json);
-        File.SetLastWriteTimeUtc(PolicyPath, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref nextStamp)));
+        File.SetLastWriteTimeUtc(PolicyPath, stamp);
         Worker.Run(DateTimeOffset.MaxValue);
     }
 
