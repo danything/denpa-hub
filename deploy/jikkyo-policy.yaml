@@ -6,6 +6,8 @@
 # - retentionDays は docs/rules.md に書いた日数 (30 日) と同じにする
 # - 削除依頼に応じるときは、denpa-hub comments で読んだ id を removedComments に、止める人を blockedAuthors か blockedHomes に足す
 #   (docs/jikkyo.md の「削除依頼に応じるとき」)
+# - channels は denpa の局と実況のチャンネルの対応表 (danything/denpa の src/lib/jikkyo/channels.ts と terrestrial.ts) に出てくるチャンネルを全部入れる。
+#   無い局は unknown_channel で断るので、denpa の表に足したらここにも足す
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -21,7 +23,7 @@ data:
       "postGapSeconds": 3,
       "relayToNx": true,
       "maxAuthorsPerHome": 8,
-      "channels": ["jk1", "jk2", "jk4", "jk5", "jk6", "jk7", "jk8", "jk9"],
+      "channels": ["jk1", "jk2", "jk4", "jk5", "jk6", "jk7", "jk8", "jk9", "jk10", "jk11", "jk12", "jk13", "jk14", "jk101", "jk141", "jk151", "jk161", "jk171", "jk181", "jk191", "jk192", "jk193", "jk200", "jk201", "jk211", "jk222", "jk236", "jk252", "jk260", "jk265", "jk333"],
       "ngWords": [],
       "blockedHomes": [],
       "blockedAuthors": [],
