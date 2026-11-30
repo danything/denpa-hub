@@ -72,7 +72,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: denpa-hub
-          image: ghcr.io/danything/denpa-hub:v0.8.0@sha256:b612c9a960c554f835403d2e2a56e21384afd717b58f389617b2e4e9641f0871
+          image: ghcr.io/danything/denpa-hub:v0.8.1@sha256:adbc3635a986a1c95f4885e831b211657a9c90a9befcca76804feb41742297ad
           ports:
             - containerPort: 8080
           env:
