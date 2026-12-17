@@ -19,9 +19,9 @@ public sealed class JikkyoTests
         return json.RootElement.GetProperty("error").GetString();
     }
 
-    static async Task WaitAsync(Func<bool> done, string what)
+    async Task WaitAsync(Func<bool> done, string what)
     {
-        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(50);
+        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(50, TestContext.CancellationToken);
         if (!done()) throw new TimeoutException(what);
     }
 
