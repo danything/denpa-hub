@@ -9,8 +9,11 @@ namespace DenpaHub.Tests;
 /// <summary>
 /// 実況の視聴の接続先の中継。上流は偽のニコニコ (Harness)。パスと応答の形はテストのための偽物で、設定から渡している
 /// </summary>
-public class LiveWatchTests
+[TestClass]
+public sealed class LiveWatchTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     static async Task<HttpResponseMessage> WatchAsync(Harness h, string? token = "access-1", string channel = "jk1", string user = "12345")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, LiveFeature.WatchPath)
@@ -27,174 +30,174 @@ public class LiveWatchTests
         return json.RootElement.GetProperty("error").GetString();
     }
 
-    [Test]
+    [TestMethod]
     public async Task 局から番組を引いて視聴の接続先を返す()
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, channel: "jk211");
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(response.Content.Headers.ContentType!.MediaType).IsEqualTo("application/json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        await Assert.That(json.RootElement.GetProperty("url").GetString()).IsEqualTo(FakeProvider.WatchUrl);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual("application/json", response.Content.Headers.ContentType!.MediaType);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.CancellationToken));
+        Assert.AreEqual(FakeProvider.WatchUrl, json.RootElement.GetProperty("url").GetString());
         // 対応表のチャンネルで番組を引き、その番組と利用者で接続先を引く
-        await Assert.That(h.Provider.LiveRequests).IsEquivalentTo(["program ?ch=ch-211", "watch ?program=pg-ch-211&user=12345"]);
+        Assert.AreSequenceEqual(new[] { "program ?ch=ch-211", "watch ?program=pg-ch-211&user=12345" }, h.Provider.LiveRequests, SequenceOrder.InAnyOrder);
     }
 
-    [Test]
+    [TestMethod]
     public async Task 対応表に無い局は上流へ送らずに断る()
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, channel: "jk404");
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("unknown_channel");
-        await Assert.That(h.Provider.LiveRequests).IsEmpty();
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.AreEqual("unknown_channel", await ErrorOf(response));
+        Assert.IsEmpty(h.Provider.LiveRequests);
     }
 
-    [Test]
-    [Arguments(null)]
-    [Arguments("")]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
     public async Task トークンが無ければ_401(string? token)
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, token: token);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("invalid_token");
-        await Assert.That(h.Provider.LiveRequests).IsEmpty();
+        Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.AreEqual("invalid_token", await ErrorOf(response));
+        Assert.IsEmpty(h.Provider.LiveRequests);
     }
 
-    [Test]
-    [Arguments("")]
-    [Arguments("12 345")]
-    [Arguments("../admin")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("12 345")]
+    [DataRow("../admin")]
     public async Task 利用者の_ID_が読めなければ_400(string user)
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, user: user);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("invalid_request");
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.AreEqual("invalid_request", await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task 古いトークンは_invalid_token()
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, token: "expired");
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("invalid_token");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.AreEqual("invalid_token", await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task スコープが足りなければ_insufficient_scope()
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, token: "noscope");
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("insufficient_scope");
+        Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.AreEqual("insufficient_scope", await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task 放送していなければ_not_on_air()
     {
         await using var h = await Harness.StartAsync();
         using var response = await WatchAsync(h, channel: "jk9");
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("not_on_air");
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.AreEqual("not_on_air", await ErrorOf(response));
     }
 
-    [Test]
-    [Arguments(true, 401, 401, "invalid_token")]
-    [Arguments(true, 403, 403, "insufficient_scope")]
-    [Arguments(true, 429, 429, "temporarily_unavailable")]
-    [Arguments(true, 500, 502, "temporarily_unavailable")]
-    [Arguments(true, 400, 502, "temporarily_unavailable")]
-    [Arguments(false, 404, 404, "not_on_air")]
-    [Arguments(false, 401, 401, "invalid_token")]
-    [Arguments(false, 503, 502, "temporarily_unavailable")]
+    [TestMethod]
+    [DataRow(true, 401, 401, "invalid_token")]
+    [DataRow(true, 403, 403, "insufficient_scope")]
+    [DataRow(true, 429, 429, "temporarily_unavailable")]
+    [DataRow(true, 500, 502, "temporarily_unavailable")]
+    [DataRow(true, 400, 502, "temporarily_unavailable")]
+    [DataRow(false, 404, 404, "not_on_air")]
+    [DataRow(false, 401, 401, "invalid_token")]
+    [DataRow(false, 503, 502, "temporarily_unavailable")]
     public async Task 上流の失敗を契約の名前にする(bool program, int upstream, int status, string error)
     {
         await using var h = await Harness.StartAsync();
         Func<HttpContext, Task> fail = context =>
         {
             context.Response.StatusCode = upstream;
-            return context.Response.WriteAsync("""{"meta":{"status":0}}""");
+            return context.Response.WriteAsync("""{"meta":{"status":0}}""", TestContext.CancellationToken);
         };
         if (program) h.Provider.ProgramOverride = fail;
         else h.Provider.WatchOverride = fail;
         using var response = await WatchAsync(h);
-        await Assert.That((int)response.StatusCode).IsEqualTo(status);
-        await Assert.That(await ErrorOf(response)).IsEqualTo(error);
+        Assert.AreEqual(status, (int)response.StatusCode);
+        Assert.AreEqual(error, await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task 上流に届かなければ_502()
     {
         await using var h = await Harness.StartAsync();
         h.Provider.ProgramOverride = _ => throw new HttpRequestException("down");
         using var response = await WatchAsync(h);
-        await Assert.That((int)response.StatusCode).IsEqualTo(502);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("temporarily_unavailable");
+        Assert.AreEqual(502, (int)response.StatusCode);
+        Assert.AreEqual("temporarily_unavailable", await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task 応答の形がずれても警告して読める所を読む()
     {
         await using var h = await Harness.StartAsync();
         // 番組の ID は決めた場所に無いが、同じ名前のプロパティはある
-        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"data":[{"program":"pg-moved"}]}""");
+        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"data":[{"program":"pg-moved"}]}""", TestContext.CancellationToken);
         // 接続先は決めた場所に無く、名前も違う。wss の URL を探して使う
-        h.Provider.WatchOverride = context => context.Response.WriteAsync("{\"v2\":{\"links\":[\"https://example.test/\",\"" + FakeProvider.WatchUrl + "\"]}}");
+        h.Provider.WatchOverride = context => context.Response.WriteAsync("{\"v2\":{\"links\":[\"https://example.test/\",\"" + FakeProvider.WatchUrl + "\"]}}", TestContext.CancellationToken);
         using var response = await WatchAsync(h);
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        await Assert.That(json.RootElement.GetProperty("url").GetString()).IsEqualTo(FakeProvider.WatchUrl);
-        await Assert.That(h.Provider.LiveRequests).Contains("watch ?program=pg-moved&user=12345");
-        await Assert.That(h.Logs.Lines.Count(l => l.Contains("Warning") && l.Contains("version skew"))).IsEqualTo(2);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.CancellationToken));
+        Assert.AreEqual(FakeProvider.WatchUrl, json.RootElement.GetProperty("url").GetString());
+        Assert.Contains("watch ?program=pg-moved&user=12345", h.Provider.LiveRequests);
+        Assert.AreEqual(2, h.Logs.Lines.Count(l => l.Contains("Warning") && l.Contains("version skew")));
     }
 
-    [Test]
-    [Arguments("""{"endpoint":{"ws":"ws://insecure.test/"}}""")]
-    [Arguments("""{"endpoint":{"ws":"https://not-a-socket.test/"}}""")]
-    [Arguments("""{"endpoint":{}}""")]
-    [Arguments("not json")]
+    [TestMethod]
+    [DataRow("""{"endpoint":{"ws":"ws://insecure.test/"}}""")]
+    [DataRow("""{"endpoint":{"ws":"https://not-a-socket.test/"}}""")]
+    [DataRow("""{"endpoint":{}}""")]
+    [DataRow("not json")]
     public async Task wss_の接続先が読めなければ_502(string body)
     {
         await using var h = await Harness.StartAsync();
-        h.Provider.WatchOverride = context => context.Response.WriteAsync(body);
+        h.Provider.WatchOverride = context => context.Response.WriteAsync(body, TestContext.CancellationToken);
         using var response = await WatchAsync(h);
-        await Assert.That((int)response.StatusCode).IsEqualTo(502);
-        await Assert.That(await ErrorOf(response)).IsEqualTo("temporarily_unavailable");
+        Assert.AreEqual(502, (int)response.StatusCode);
+        Assert.AreEqual("temporarily_unavailable", await ErrorOf(response));
     }
 
-    [Test]
+    [TestMethod]
     public async Task 番組の_ID_が読めなければ_502()
     {
         await using var h = await Harness.StartAsync();
-        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"result":{"program":"a/b"}}""");
+        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"result":{"program":"a/b"}}""", TestContext.CancellationToken);
         using var response = await WatchAsync(h);
-        await Assert.That((int)response.StatusCode).IsEqualTo(502);
-        await Assert.That(h.Provider.LiveRequests.Count(r => r.StartsWith("watch"))).IsEqualTo(0);
+        Assert.AreEqual(502, (int)response.StatusCode);
+        Assert.AreEqual(0, h.Provider.LiveRequests.Count(r => r.StartsWith("watch")));
     }
 
-    [Test]
+    [TestMethod]
     public async Task ログに接続先やトークンや利用者を書かない()
     {
         await using var h = await Harness.StartAsync();
         using var ok = await WatchAsync(h, user: "98765");
-        await Assert.That(ok.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"data":{"program":"pg-1"}}""");
-        h.Provider.WatchOverride = context => context.Response.WriteAsync("""{"other":"wss://ws.provider.test/x?ticket=ticket-secret-2"}""");
+        Assert.AreEqual(HttpStatusCode.OK, ok.StatusCode);
+        h.Provider.ProgramOverride = context => context.Response.WriteAsync("""{"data":{"program":"pg-1"}}""", TestContext.CancellationToken);
+        h.Provider.WatchOverride = context => context.Response.WriteAsync("""{"other":"wss://ws.provider.test/x?ticket=ticket-secret-2"}""", TestContext.CancellationToken);
         using var skewed = await WatchAsync(h, user: "98765");
-        await Assert.That(skewed.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        Assert.AreEqual(HttpStatusCode.OK, skewed.StatusCode);
         using var rejected = await WatchAsync(h, channel: "jk1\nforged log line", user: "98765");
 
         string[] secrets = ["access-1", "98765", "ticket-secret", "ws.provider.test", "ch-1", "pg-", "forged"];
-        await Assert.That(h.Logs.Lines).IsNotEmpty();
+        Assert.IsNotEmpty(h.Logs.Lines);
         foreach (var line in h.Logs.Lines)
             foreach (var secret in secrets)
-                await Assert.That(line).DoesNotContain(secret);
+                Assert.DoesNotContain(secret, line);
     }
 
-    [Test]
+    [TestMethod]
     public async Task 上流への全リクエストに_User_Agent_を付ける()
     {
         await using var h = await Harness.StartAsync();
@@ -203,26 +206,26 @@ public class LiveWatchTests
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = "refresh-1",
-        }));
-        await Assert.That(h.Provider.UserAgents.Count).IsEqualTo(3);
+        }), TestContext.CancellationToken);
+        Assert.HasCount(3, h.Provider.UserAgents);
         foreach (var agent in h.Provider.UserAgents)
         {
-            await Assert.That(agent).StartsWith("denpa-hub/");
-            await Assert.That(agent).EndsWith("(+https://github.com/danything/denpa-hub)");
+            Assert.StartsWith("denpa-hub/", agent);
+            Assert.EndsWith("(+https://github.com/danything/denpa-hub)", agent);
         }
     }
 
-    [Test]
+    [TestMethod]
     public async Task User_Agent_は設定で替えられる()
     {
         await using var h = await Harness.StartAsync(new() { ["NICONICO_USER_AGENT"] = "denpa-hub-staging/1 (ops@example.jp)" });
         using var watch = await WatchAsync(h);
-        await Assert.That(h.Provider.UserAgents).IsNotEmpty();
+        Assert.IsNotEmpty(h.Provider.UserAgents);
         foreach (var agent in h.Provider.UserAgents)
-            await Assert.That(agent).IsEqualTo("denpa-hub-staging/1 (ops@example.jp)");
+            Assert.AreEqual("denpa-hub-staging/1 (ops@example.jp)", agent);
     }
 
-    [Test]
+    [TestMethod]
     public async Task 同じアドレスから続けて来ると_429()
     {
         await using var h = await Harness.StartAsync();
@@ -232,14 +235,14 @@ public class LiveWatchTests
             using var response = await WatchAsync(h, channel: "jk404");
             last = response.StatusCode;
         }
-        await Assert.That(last).IsEqualTo(HttpStatusCode.TooManyRequests);
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, last);
     }
 
-    [Test]
+    [TestMethod]
     public async Task 失効のエンドポイントは無い()
     {
         await using var h = await Harness.StartAsync();
-        using var response = await h.Server.PostAsync("/niconico/revoke", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "x" }));
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+        using var response = await h.Server.PostAsync("/niconico/revoke", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "x" }), TestContext.CancellationToken);
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
     }
 }
