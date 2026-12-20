@@ -1,18 +1,15 @@
 # ---------------------------------------------------------------------------
-# denpa-hub。Native AOT で実行ファイル 1 個にし、distroless に置く。
+# denpa-hub。Native AOT で実行ファイル 1 個にし、chiseled に置く。
 #
 # **arch ごとに、その arch のランナーで組む** (AOT のクロスはリンカの揃え直しが要るので、
 # 組む段を `--platform=$BUILDPLATFORM` にはしない)。土台は digest で留める。
+# 組む段 (-aot) と実行の段は同じ Ubuntu なので、実行ファイルが求める glibc が実行の段にある。
 # ---------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot@sha256:dcff5b9a2df3503e29e1c906b9ae75644083efc2d4ee723070320a59c7d153f9 AS build
 ARG TARGETARCH
 # 上流へ送る User-Agent に載せるバージョン (CI がタグの名前を渡す)
 ARG VERSION=0.0.0
 WORKDIR /build
-# AOT のリンクに clang と zlib が要る
-RUN apt-get update && \
-    apt-get -y --no-install-recommends install clang zlib1g-dev && \
-    rm -rf /var/lib/apt/lists/*
 COPY global.json ./
 COPY src/DenpaHub/ src/DenpaHub/
 RUN case "${TARGETARCH:-amd64}" in \
@@ -24,14 +21,14 @@ RUN case "${TARGETARCH:-amd64}" in \
     rm -f /out/*.dbg
 
 # ---------------------------------------------------------------------------
-# 実行。distroless の cc (glibc・libssl・CA 証明書を含む。ECDH と AES-GCM は OpenSSL を使う)。
-# シェルも apt も無い。root では動かさない
+# 実行。chiseled の runtime-deps (glibc・libssl・CA 証明書・libstdc++ を含む。ECDH と AES-GCM は OpenSSL を使う)。
+# シェルも apt も無い。root では動かさない (Deployment の runAsUser と同じ 65532)
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/cc-debian13:nonroot
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:35afbb04b2c3bef1648e794eec329de7124c1bc492fcfd3e600dbd704e5e8f90
 COPY --from=build /out/denpa-hub /app/denpa-hub
 # ランキングと実況の SQLite (Microsoft.Data.Sqlite が組み込みで持つもの)。実行ファイルの隣から読む
 COPY --from=build /out/libe_sqlite3.so /app/libe_sqlite3.so
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
-USER nonroot
+USER 65532:65532
 ENTRYPOINT ["/app/denpa-hub"]

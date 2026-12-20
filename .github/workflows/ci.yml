@@ -64,7 +64,7 @@ jobs:
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           load: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           tags: ghcr.io/${{ github.repository }}:${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ci' }}
-      # 組んだイメージが設定の誤りで止まること (= 実行ファイルが distroless の上で動くこと) を見る
+      # 組んだイメージが設定の誤りで止まること (= 実行ファイルが chiseled の上で動くこと) を見る
       - name: Smoke
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
@@ -73,7 +73,7 @@ jobs:
           echo "$out"
           test "$status" = 1
           echo "$out" | grep -q "PUBLIC_ORIGIN"
-      # ランキングを入れて動かし、方針のファイルを読み、AOT の実行ファイルが組み込みの SQLite を読めること (= distroless の上でデータを書けること) を見る。
+      # ランキングを入れて動かし、方針のファイルを読み、AOT の実行ファイルが組み込みの SQLite を読めること (= chiseled の上でデータを書けること) を見る。
       # 本番と同じく、ルートは読み取り専用で、書けるのはデータの置き場だけ
       - name: Smoke (ranking)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}

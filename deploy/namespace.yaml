@@ -1,4 +1,4 @@
-# **PSA は restricted で足りる。** 非 root (distroless の nonroot)・読み取り専用のルート FS・hostPath も特権も無い。
+# **PSA は restricted で足りる。** 非 root (65532)・読み取り専用のルート FS・hostPath も特権も無い。
 # namespace 自体は ArgoCD の CreateNamespace が先に作り、ラベルはこのマニフェストが付ける。
 apiVersion: v1
 kind: Namespace

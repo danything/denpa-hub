@@ -46,7 +46,7 @@ docker run --rm -p 8080:8080 \
   ghcr.io/danything/denpa-hub:v0.7.0
 ```
 
-イメージは Native AOT の実行ファイル 1 個を distroless (`gcr.io/distroless/cc-debian13:nonroot`) に置いたもので、シェルもパッケージ管理も無く、root でも動きません。
+イメージは Native AOT の実行ファイル 1 個を chiseled (`mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled`、組む段の `sdk:11.0-resolute-aot` と同じ Ubuntu) に置いたもので、シェルもパッケージ管理も無く、root でも動きません (uid 65532)。
 `GET /healthz` が `ok` を返します (生存確認用)。
 
 ### Doa のクラスタ (`https://dh.doany.io`)
