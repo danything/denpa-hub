@@ -63,7 +63,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        # distroless の nonroot
+        # イメージの USER と同じ 65532
         runAsUser: 65532
         runAsGroup: 65532
         # PVC のデータの置き場を nonroot で書けるようにする
