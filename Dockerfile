@@ -5,7 +5,7 @@
 # 組む段を `--platform=$BUILDPLATFORM` にはしない)。土台は digest で留める。
 # 組む段 (-aot) と実行の段は同じ Ubuntu なので、実行ファイルが求める glibc が実行の段にある。
 # ---------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot@sha256:dcff5b9a2df3503e29e1c906b9ae75644083efc2d4ee723070320a59c7d153f9 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot@sha256:547160aa4fcc8db1102b1e06d5765411a8b17ebc889db25da513428ad74b3bb7 AS build
 ARG TARGETARCH
 # 上流へ送る User-Agent に載せるバージョン (CI がタグの名前を渡す)
 ARG VERSION=0.0.0
