@@ -4,6 +4,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+permissions: {}
+
 jobs:
   claude-review:
     # Draft の PR と bot (renovate など) の PR は見ない。fork からの PR も、secrets が渡らないので見ない
