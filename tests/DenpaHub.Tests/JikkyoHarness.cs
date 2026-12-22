@@ -76,7 +76,10 @@ sealed class FakeNx : IAsyncDisposable
 
     public static string UserIdOf(string cookie) => Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(cookie)));
 
-    public static string Chat(string text, DateTimeOffset at, string user = "someone", string? mail = null) =>
+    /// <summary>NX-Jikkyo に書いた人の <c>user_id</c> の形 (SHA-1 の 16 進 40 文字)</summary>
+    public const string NxUser = "0123456789abcdef0123456789abcdef01234567";
+
+    public static string Chat(string text, DateTimeOffset at, string user = NxUser, string? mail = null) =>
         JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["thread"] = "1",

@@ -69,14 +69,14 @@ public sealed class JikkyoTests
         var now = DateTimeOffset.UtcNow;
         await h.Nx.EmitAsync(FakeNx.Chat("ふつうのコメント", now, mail: "184 red"));
         await h.Nx.EmitAsync(FakeNx.Chat("公式のコメント", now.AddMilliseconds(1), user: "nicolive:123"));
+        await h.Nx.EmitAsync(FakeNx.Chat("あとのコメント", now.AddMilliseconds(2)));
         await h.Nx.EmitAsync(FakeNx.Chat("/nicoad {}", now));
         await h.Nx.EmitAsync(FakeNx.Chat("ねたばれ注意", now));
         var got = (await a.CommentsAsync()).ToList();
         if (got.Count < 2) got.AddRange(await a.CommentsAsync());
-        Assert.AreSequenceEqual(new[] { "ふつうのコメント", "公式のコメント" }, got.Select(c => c.GetProperty("text").GetString()!), SequenceOrder.InAnyOrder);
+        Assert.AreSequenceEqual(new[] { "ふつうのコメント", "あとのコメント" }, got.Select(c => c.GetProperty("text").GetString()!), SequenceOrder.InAnyOrder);
         Assert.AreEqual("nx", got[0].GetProperty("src").GetString());
         Assert.AreEqual("184 red", got[0].GetProperty("mail").GetString());
-        Assert.AreEqual("nicolive", got[1].GetProperty("src").GetString());
         // 利用者の ID は配らない
         Assert.IsFalse(got[0].TryGetProperty("user_id", out _));
         Assert.IsGreaterThanOrEqualTo(1, (await b.CommentsAsync()).Length);
@@ -292,6 +292,28 @@ public sealed class JikkyoTests
         using var again = await h.GetAsync(token, $"/jikkyo/channels/jk1/kakolog?from={from}&to={to}");
         Assert.AreEqual(HttpStatusCode.OK, again.StatusCode);
         Assert.HasCount(asked, h.Nx.KakologQueries);
+    }
+
+    [TestMethod]
+    [DataRow("nicolive:123")]
+    [DataRow("a:abcdefghijklmnop")]
+    [DataRow("12345678")]
+    [DataRow("abcdefghijklmnopqrstuvwxy_-")]
+    [DataRow("")]
+    public async Task 過去ログの公式のコメントは返さない(string user)
+    {
+        await using var h = await JikkyoHarness.StartAsync();
+        var token = await h.IssueAsync();
+        var now = h.Hub.Time.Now;
+        h.Nx.Kakolog = _ => "[" + string.Join(",", new[]
+        {
+            FakeNx.Chat("公式のコメント", now.AddMinutes(-3), user: user),
+            FakeNx.Chat("NX-Jikkyo のコメント", now.AddMinutes(-2)),
+        }.Select(c => $$"""{"chat":{{c}}}""")) + "]";
+        using var response = await h.GetAsync(token, $"/jikkyo/channels/jk1/kakolog?from={now.AddMinutes(-5).ToUnixTimeMilliseconds()}&to={now.ToUnixTimeMilliseconds()}");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.CancellationToken));
+        Assert.IsTrue(json.RootElement.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(new[] { "NX-Jikkyo のコメント" }, json.RootElement.GetProperty("comments").EnumerateArray().Select(c => c.GetProperty("text").GetString()!));
     }
 
     [TestMethod]
