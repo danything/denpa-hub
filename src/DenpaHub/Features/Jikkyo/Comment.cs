@@ -10,8 +10,6 @@ public enum Source
     Hub,
     /// <summary>NX-Jikkyo に書かれたもの</summary>
     Nx,
-    /// <summary>NX-Jikkyo が公式のニコニコ実況から取り込んだもの (<c>user_id</c> が <c>nicolive:</c> で始まる)</summary>
-    Nicolive,
 }
 
 /// <summary>
@@ -34,7 +32,7 @@ public sealed record Comment(long At, string Text, string? Mail, Source Src, str
         json.WriteNumber("at", At);
         json.WriteString("text", Text);
         if (!string.IsNullOrEmpty(Mail)) json.WriteString("mail", Mail);
-        json.WriteString("src", Src switch { Source.Hub => "hub", Source.Nicolive => "nicolive", _ => "nx" });
+        json.WriteString("src", Src == Source.Hub ? "hub" : "nx");
         if (Id is not null) json.WriteString("id", Id);
         json.WriteEndObject();
     }
@@ -54,7 +52,7 @@ public sealed record Comment(long At, string Text, string? Mail, Source Src, str
 
     /// <summary>
     /// NX-Jikkyo の WebSocket と過去ログ API の <c>chat</c> を読む (値は数のことも文字列のこともある)。
-    /// 流さないもの (本文が空・<c>/nicoad</c> などの運営のコメント) と、形が違って読めないものは null。
+    /// 流さないもの (NX-Jikkyo に書かれたものでない・本文が空・<c>/nicoad</c> などの運営のコメント) と、形が違って読めないものは null。
     /// <paramref name="userId"/> は二重にしないために返すだけで、持たない
     /// </summary>
     public static Comment? FromChat(JsonElement chat, out string? userId, out bool odd)
@@ -70,12 +68,19 @@ public sealed record Comment(long At, string Text, string? Mail, Source Src, str
         long usec = 0;
         if (chat.TryGetProperty("date_usec", out _) && !TryNumber(chat, "date_usec", out usec)) { odd = true; return null; }
         if (chat.TryGetProperty("user_id", out var user) && user.ValueKind == JsonValueKind.String) userId = user.GetString();
+        if (!IsNxUser(userId)) return null;
         var text = content.GetString()!.Trim();
         if (text.Length == 0 || IsOperator(text)) return null;
         string? mail = chat.TryGetProperty("mail", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString()!.Trim() : null;
-        var src = userId?.StartsWith("nicolive:", StringComparison.Ordinal) == true ? Source.Nicolive : Source.Nx;
-        return new Comment(date * 1000 + usec / 1000, text, string.IsNullOrEmpty(mail) ? null : mail, src, null);
+        return new Comment(date * 1000 + usec / 1000, text, string.IsNullOrEmpty(mail) ? null : mail, Source.Nx, null);
     }
+
+    /// <summary>
+    /// NX-Jikkyo に書かれたものの <c>user_id</c> か (SHA-1 の 16 進 40 文字)。公式のニコニコ実況のコメントは hub から配らない
+    /// (ドワンゴの回答。docs/jikkyo.md の「公式のコメントを配らない」)。公式のものは、NX-Jikkyo では <c>nicolive:</c> で始まり、
+    /// 過去ログ API では印が無く <c>a:…</c>・数字・27 文字などなので、公式の形を除くのではなく NX-Jikkyo の形だけを通す
+    /// </summary>
+    static bool IsNxUser(string? userId) => userId is { Length: 40 } && userId.All(char.IsAsciiHexDigitLower);
 
     /// <summary><c>/</c> と英小文字で始まるもの (運営のコメントの形)</summary>
     public static bool IsOperator(string text) => text.Length >= 2 && text[0] == '/' && text[1] is >= 'a' and <= 'z';
