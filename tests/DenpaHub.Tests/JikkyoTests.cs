@@ -299,6 +299,8 @@ public sealed class JikkyoTests
     [DataRow("a:abcdefghijklmnop")]
     [DataRow("12345678")]
     [DataRow("abcdefghijklmnopqrstuvwxy_-")]
+    [DataRow("0123456789ABCDEF0123456789ABCDEF01234567")]
+    [DataRow("0123456789abcdef0123456789abcdef0123456")]
     [DataRow("")]
     public async Task 過去ログの公式のコメントは返さない(string user)
     {
