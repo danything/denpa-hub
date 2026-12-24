@@ -19,7 +19,8 @@ public enum Source
 /// <param name="At">投稿時刻 (unix ms)</param>
 /// <param name="Mail">コマンド。無ければ null</param>
 /// <param name="Id">独自コメントの ID。ほかは null</param>
-public sealed record Comment(long At, string Text, string? Mail, Source Src, string? Id)
+/// <param name="Official">書いた人が公式のニコニコ実況にも書いたもの。公式から同じものを読んだ denpa が重ねないための印</param>
+public sealed record Comment(long At, string Text, string? Mail, Source Src, string? Id, bool Official = false)
 {
     /// <summary>同じ時刻・同じ本文のものを 1 つにするキー (繋ぎ直しで同じものが 2 度来る)</summary>
     public (long, string) Key => (At, Text);
@@ -34,6 +35,7 @@ public sealed record Comment(long At, string Text, string? Mail, Source Src, str
         if (!string.IsNullOrEmpty(Mail)) json.WriteString("mail", Mail);
         json.WriteString("src", Src == Source.Hub ? "hub" : "nx");
         if (Id is not null) json.WriteString("id", Id);
+        if (Official) json.WriteBoolean("official", true);
         json.WriteEndObject();
     }
 

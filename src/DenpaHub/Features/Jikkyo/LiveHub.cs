@@ -48,7 +48,7 @@ public sealed class LiveHub(JikkyoSettings settings, NxConnect connect, PolicyHo
                 live = new NxChannel(channel, settings, connect, policy, users, time, log, Retire, () => Interlocked.Increment(ref seq));
                 // 繋ぐ前の 15 分の独自コメントを控えに入れておく (hub を立て直した直後や、しばらく誰も観ていなかった局)
                 var now = time.GetUtcNow().ToUnixTimeMilliseconds();
-                live.Seed(store.Comments(channel, now - (long)NxChannel.Keep.TotalMilliseconds, now + 1).Where(c => !c.Removed).Select(c => c.ToComment()));
+                live.Seed(store.Comments(channel, now - (long)NxChannel.Keep.TotalMilliseconds, now + 1).Where(c => c is { Removed: false, Official: false }).Select(c => c.ToComment()));
                 channels[channel] = live;
             }
             return live.Join(epoch == Epoch ? after : null);

@@ -5,10 +5,13 @@ using Microsoft.Data.Sqlite;
 
 namespace DenpaHub.Features.Jikkyo;
 
-/// <summary>保存した独自コメント 1 件 (読み出しと <c>denpa-hub comments</c> 用)</summary>
-public sealed record StoredComment(string Id, string Channel, long At, string Text, string? Mail, string Home, string Author, bool Relayed, bool Removed = false)
+/// <summary>
+/// 保存した独自コメント 1 件 (読み出しと <c>denpa-hub comments</c> 用)。
+/// <paramref name="Official"/> は公式のニコニコ実況に書いた人の denpa が、録画のために hub にも送ったもの (過去ログでだけ返す)
+/// </summary>
+public sealed record StoredComment(string Id, string Channel, long At, string Text, string? Mail, string Home, string Author, bool Relayed, bool Removed = false, bool Official = false)
 {
-    public Comment ToComment() => new(At, Text, Mail, Source.Hub, Id);
+    public Comment ToComment() => new(At, Text, Mail, Source.Hub, Id, Official);
 }
 
 /// <summary>
@@ -17,7 +20,7 @@ public sealed record StoredComment(string Id, string Channel, long At, string Te
 /// </summary>
 public sealed class JikkyoStore : IDisposable
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     /// <summary>使わなければトークンを消す長さ</summary>
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromDays(30);
@@ -34,7 +37,7 @@ public sealed class JikkyoStore : IDisposable
         db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = settings.DataPath, Pooling = false }.ToString());
         db.Open();
         Execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA busy_timeout = 5000;");
-        Execute($"""
+        Execute("""
             CREATE TABLE IF NOT EXISTS tokens (
                 hash BLOB PRIMARY KEY,
                 created_at INTEGER NOT NULL,
@@ -49,12 +52,15 @@ public sealed class JikkyoStore : IDisposable
                 home TEXT NOT NULL,
                 author TEXT NOT NULL,
                 relayed INTEGER NOT NULL,
-                removed INTEGER NOT NULL DEFAULT 0
+                removed INTEGER NOT NULL DEFAULT 0,
+                official INTEGER NOT NULL DEFAULT 0
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS comments_channel_at ON comments (channel, at);
             CREATE INDEX IF NOT EXISTS comments_at ON comments (at);
-            PRAGMA user_version = {SchemaVersion};
             """);
+        // 1 → 2: 公式にも書いたものの印。表が前からあると CREATE では足されない
+        if (!HasColumn("comments", "official")) Execute("ALTER TABLE comments ADD COLUMN official INTEGER NOT NULL DEFAULT 0;");
+        Execute($"PRAGMA user_version = {SchemaVersion};");
     }
 
     /// <summary>トークンの SHA-256</summary>
@@ -105,8 +111,8 @@ public sealed class JikkyoStore : IDisposable
         {
             using var command = db.CreateCommand();
             command.CommandText = """
-                INSERT INTO comments (id, channel, at, text, mail, home, author, relayed)
-                VALUES ($id, $channel, $at, $text, $mail, $home, $author, 0)
+                INSERT INTO comments (id, channel, at, text, mail, home, author, relayed, official)
+                VALUES ($id, $channel, $at, $text, $mail, $home, $author, 0, $official)
                 """;
             command.Parameters.AddWithValue("$id", comment.Id);
             command.Parameters.AddWithValue("$channel", comment.Channel);
@@ -115,6 +121,7 @@ public sealed class JikkyoStore : IDisposable
             command.Parameters.AddWithValue("$mail", (object?)comment.Mail ?? DBNull.Value);
             command.Parameters.AddWithValue("$home", comment.Home);
             command.Parameters.AddWithValue("$author", comment.Author);
+            command.Parameters.AddWithValue("$official", comment.Official ? 1 : 0);
             command.ExecuteNonQuery();
         }
     }
@@ -138,7 +145,7 @@ public sealed class JikkyoStore : IDisposable
         {
             using var command = db.CreateCommand();
             command.CommandText = """
-                SELECT id, channel, at, text, mail, home, author, relayed, removed FROM comments
+                SELECT id, channel, at, text, mail, home, author, relayed, removed, official FROM comments
                 WHERE channel = $channel AND at >= $from AND at < $to ORDER BY at, id
                 """;
             command.Parameters.AddWithValue("$channel", channel);
@@ -227,8 +234,17 @@ public sealed class JikkyoStore : IDisposable
         while (reader.Read())
             list.Add(new StoredComment(
                 reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetInt64(7) != 0, reader.GetInt64(8) != 0));
+                reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetInt64(7) != 0, reader.GetInt64(8) != 0, reader.GetInt64(9) != 0));
         return list;
+    }
+
+    bool HasColumn(string table, string column)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info($table) WHERE name = $column";
+        command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$column", column);
+        return (long)command.ExecuteScalar()! > 0;
     }
 
     void Execute(string sql)

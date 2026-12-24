@@ -204,6 +204,70 @@ public sealed class JikkyoTests
     }
 
     [TestMethod]
+    public async Task 公式にも書いたものは保存するだけで_購読にも_NX_Jikkyo_にも流さず_過去ログで印を付けて返す()
+    {
+        await using var h = await JikkyoHarness.StartAsync();
+        var token = await h.IssueAsync();
+        using var live = await h.SubscribeAsync(token);
+        await live.NextAsync();
+        await WaitAsync(() => h.Nx.CommentSockets == 1, "comment ws");
+        using var wrong = await h.PostAsync(token, "形が違う", extra: ""","official":"yes" """);
+        Assert.AreEqual("invalid_request", await ErrorOf(wrong));
+        using var response = await h.PostAsync(token, "公式に書いたもの", extra: ""","color":"red","official":true """);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await live.CommentsAsync(TimeSpan.FromSeconds(1)));
+        Assert.IsEmpty(h.Nx.Posts);
+        // あとから開いた局の控えにも入れない
+        using var post = await h.PostAsync(token, "ほかの局", channel: "jk9", author: "BBBBBBBBBBBBBBBBBBBBBB", extra: ""","official":true """);
+        Assert.AreEqual(HttpStatusCode.OK, post.StatusCode);
+        using var late = await h.SubscribeAsync(token, channel: "jk9");
+        await late.NextAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await late.CommentsAsync(TimeSpan.FromSeconds(1)));
+
+        var now = h.Hub.Time.Now;
+        using var past = await h.GetAsync(token, $"/jikkyo/channels/jk1/kakolog?from={now.AddMinutes(-5).ToUnixTimeMilliseconds()}&to={now.ToUnixTimeMilliseconds() + 1}");
+        using var json = JsonDocument.Parse(await past.Content.ReadAsStringAsync(TestContext.CancellationToken));
+        var got = json.RootElement.GetProperty("comments").EnumerateArray().Single();
+        Assert.AreEqual("公式に書いたもの", got.GetProperty("text").GetString());
+        Assert.AreEqual("hub", got.GetProperty("src").GetString());
+        Assert.AreEqual("184 red", got.GetProperty("mail").GetString());
+        Assert.IsTrue(got.GetProperty("official").GetBoolean());
+    }
+
+    [TestMethod]
+    public void 前の形の_DB_を開くと列を足し_前の書き込みはそのまま読める()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"jikkyo-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                old.Open();
+                using var command = old.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE comments (id TEXT PRIMARY KEY, channel TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, mail TEXT,
+                        home TEXT NOT NULL, author TEXT NOT NULL, relayed INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+                    INSERT INTO comments VALUES ('a', 'jk1', 1, '前のもの', NULL, 'h', 'u', 1, 0);
+                    PRAGMA user_version = 1;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            var settings = new JikkyoSettings(path, new byte[32], "", JikkyoSettings.DefaultNxOrigin, JikkyoSettings.DefaultKakologOrigin);
+            for (var i = 0; i < 2; i++)
+            {
+                using var store = new JikkyoStore(settings);
+                var kept = store.Comments("jk1", 0, 10).Single();
+                Assert.AreEqual("前のもの", kept.Text);
+                Assert.IsFalse(kept.Official);
+            }
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" }) File.Delete(file);
+        }
+    }
+
+    [TestMethod]
     public async Task NX_Jikkyo_が落ちていても独自コメントは受けて配る()
     {
         await using var h = await JikkyoHarness.StartAsync();
