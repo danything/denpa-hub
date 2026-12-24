@@ -31,17 +31,17 @@ public static class CommentsCli
         db.Open();
         using var command = db.CreateCommand();
         command.CommandText = """
-            SELECT id, channel, at, text, mail, home, author, relayed, removed FROM comments
+            SELECT id, channel, at, text, mail, home, author, relayed, removed, official FROM comments
             WHERE channel = $channel AND at >= $from AND at < $to ORDER BY at, id
             """;
         command.Parameters.AddWithValue("$channel", args[1]);
         command.Parameters.AddWithValue("$from", from.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$to", to.ToUnixTimeMilliseconds());
-        output.WriteLine("id\tat\thome\tauthor\trelayed\tremoved\ttext");
+        output.WriteLine("id\tat\thome\tauthor\trelayed\tremoved\tofficial\ttext");
         foreach (var c in JikkyoStore.Read(command))
         {
             var at = DateTimeOffset.FromUnixTimeMilliseconds(c.At).ToOffset(TimeSpan.FromHours(9)).ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
-            output.WriteLine($"{c.Id}\t{at}\t{c.Home}\t{c.Author}\t{(c.Relayed ? 1 : 0)}\t{(c.Removed ? 1 : 0)}\t{c.Text.Replace('\t', ' ')}");
+            output.WriteLine($"{c.Id}\t{at}\t{c.Home}\t{c.Author}\t{(c.Relayed ? 1 : 0)}\t{(c.Removed ? 1 : 0)}\t{(c.Official ? 1 : 0)}\t{c.Text.Replace('\t', ' ')}");
         }
         return 0;
     }

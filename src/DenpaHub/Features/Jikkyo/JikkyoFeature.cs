@@ -217,6 +217,7 @@ public static partial class JikkyoFeature
         if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = MaxBody;
 
         string? author, text, color, position, size;
+        bool official;
         try
         {
             using var json = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
@@ -227,6 +228,7 @@ public static partial class JikkyoFeature
             color = Str(root, "color");
             position = Str(root, "position");
             size = Str(root, "size");
+            official = Flag(root, "official");
         }
         catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidOperationException)
         {
@@ -274,7 +276,14 @@ public static partial class JikkyoFeature
         var id = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12));
         var at = now.ToUnixTimeMilliseconds();
         var mail = string.Join(' ', new[] { "184", color, position, size }.Where(c => c is not null));
-        store.AddComment(new StoredComment(id, channel, at, body, mail, home, stored, false));
+        store.AddComment(new StoredComment(id, channel, at, body, mail, home, stored, false, Official: official));
+        if (official)
+        {
+            // 公式には denpa が書き終えている。観ている家は公式から受けるので、ここからは配らず、過去ログでだけ返す
+            Log(context).LogInformation("jikkyo post kept");
+            await Accepted();
+            return;
+        }
         Get<HubUsers>(context).Add(identity.NxUserId(stored), now);
         var live = Get<LiveHub>(context);
         live.Publish(channel, new Comment(at, body, mail, Source.Hub, id));
@@ -290,8 +299,19 @@ public static partial class JikkyoFeature
                     store.MarkRelayed(id);
             });
         }
-        context.Response.ContentType = "application/json";
-        await context.Response.WriteAsync($$"""{"id":"{{id}}","at":{{at}}}""");
+        await Accepted();
+
+        Task Accepted()
+        {
+            context.Response.ContentType = "application/json";
+            return context.Response.WriteAsync($$"""{"id":"{{id}}","at":{{at}}}""");
+        }
+    }
+
+    static bool Flag(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return false;
+        return value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : throw new JsonException();
     }
 
     static string? Str(JsonElement root, string name)
