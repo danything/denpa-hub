@@ -138,7 +138,7 @@ jobs:
           echo "$page" | grep -qF 'ログアウトしました'
           # Dockerfile が置く blades.css と htmx.js も、ハッシュの入った URL で配る
           for name in app blades htmx icon; do
-            url=$(echo "$page" | grep -oE "/admin/$name\.[a-z0-9]+\.(css|js|svg)")
+            url=$(echo "$page" | grep -oE "/admin/$name\.[a-z0-9]+\.(css|js|svg)" | head -n 1)
             curl -fsS "http://localhost:8080$url" >/dev/null
           done
           # ほかのサイトからの操作は、ログインを見る前に断る
