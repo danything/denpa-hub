@@ -60,10 +60,11 @@ main の `deploy/*.yaml` をそのまま同期します (Helm は使わない)�
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `argocd.yaml`         | ApplicationSet が読む、この置き場の設定 (namespace `denpa-hub`)                                   |
 | `namespace.yaml`      | PSA を restricted にするラベル                                                                    |
-| `deployment.yaml`     | Deployment・Service・ランキングと実況のデータの PVC。`PUBLIC_ORIGIN`・`TRUSTED_PROXIES`・`RANKING_DATA`・`RANKING_POLICY`・`JIKKYO_DATA`・`JIKKYO_POLICY` とイメージ (タグと digest) はここ |
+| `deployment.yaml`     | Deployment・Service・ランキングと実況と管理画面のデータの PVC。`PUBLIC_ORIGIN`・`TRUSTED_PROXIES`・`RANKING_DATA`・`RANKING_POLICY`・`JIKKYO_DATA`・`JIKKYO_POLICY`・`ADMIN_DATA`・`OIDC_ISSUER`・`OIDC_CLIENT_ID` とイメージ (タグと digest) はここ |
 | `secrets.sops.yaml`   | SopsSecret。SOPS で暗号化した値から、sops-secrets-operator が Secret `denpa-hub` を作る |
 | `live.sops.yaml`      | SopsSecret。実況の番組と視聴の接続先を引く設定の Secret `denpa-hub-live`                    |
 | `jikkyo.sops.yaml`    | SopsSecret。実況のコメントの中継の鍵 `JIKKYO_KEY` の Secret `denpa-hub-jikkyo`               |
+| `admin.sops.yaml`     | SopsSecret。管理画面のログインのシークレット `OIDC_CLIENT_SECRET` の Secret `denpa-hub-admin` |
 | `jikkyo-policy.yaml`  | 実況のコメントの中継の運営の方針 (`JIKKYO_POLICY` の JSON) の ConfigMap                       |
 | `ranking-policy.yaml` | 番組ランキングで運営者が決めること (`RANKING_POLICY` の JSON) を入れた ConfigMap              |
 | `httproute.yaml`      | Gateway `kube-system/doany` の `https` のリスナーに `dh.doany.io` を載せる (Cloudflare を通す)。`/jikkyo/` だけは応答の時間の上限を外す |
