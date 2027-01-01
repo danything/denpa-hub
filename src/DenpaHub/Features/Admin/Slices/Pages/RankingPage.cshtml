@@ -1,0 +1,55 @@
+@inherits RazorSlice<RankingModel>
+@implements IUsesLayout<Layout, LayoutModel>
+@functions {
+    const string Path = AdminFeature.Root + "/ranking";
+    public LayoutModel LayoutModel => new("ランキング", Model.Links, Path);
+}
+<h1>ランキング</h1>
+@if (Model.Hidden.Count > 0)
+{
+    <section class="section">
+        <h2>外している番組</h2>
+        <ul class="item-list">
+            @foreach (var ban in Model.Hidden)
+            {
+                <li class="item row">
+                    <div>
+                        <span class="text">@ban.Value</span>
+                        <span class="small muted num">@Format.Time(ban.At) から</span>
+                    </div>
+                    <form method="post" action="@AdminFeature.Root/bans/remove">
+                        <input type="hidden" name="kind" value="@BanKind.Program" />
+                        <input type="hidden" name="value" value="@ban.Value" />
+                        <input type="hidden" name="back" value="@Path" />
+                        <button class="secondary">戻す</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+}
+<section class="section">
+    <h2>いまの順位</h2>
+    <p class="muted small">「外す」を押すと、名前がそのまま同じ番組が、どの放送でも一覧に出なくなります。</p>
+    @if (Model.Entries.Count == 0)
+    {
+        <p class="empty-state"><b>一覧に出ている番組はありません</b></p>
+    }
+    <ul class="item-list">
+        @foreach (var e in Model.Entries)
+        {
+            <li class="item row">
+                <div>
+                    <span class="text">@e.Rank 位 @e.Lead.Name</span>
+                    <span class="small muted num">@e.Lead.ServiceName・@Format.Time(DateTimeOffset.FromUnixTimeSeconds(e.Lead.StartAt))・@e.Votes 家</span>
+                </div>
+                <form method="post" action="@AdminFeature.Root/bans">
+                    <input type="hidden" name="kind" value="@BanKind.Program" />
+                    <input type="hidden" name="value" value="@e.Lead.Name" />
+                    <input type="hidden" name="back" value="@Path" />
+                    <button class="secondary">外す</button>
+                </form>
+            </li>
+        }
+    </ul>
+</section>

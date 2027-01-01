@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using DenpaHub;
+using DenpaHub.Features.Admin;
 using DenpaHub.Features.Jikkyo;
 using DenpaHub.Features.Niconico;
 using DenpaHub.Features.Ranking;
@@ -240,6 +241,15 @@ sealed class Harness : IAsyncDisposable
         return env;
     }
 
+    /// <summary>管理画面の設定。<paramref name="issuer"/> を省くと、ログインはできない (止める一覧だけを使うテスト)</summary>
+    public static Dictionary<string, string?> AdminEnv(string directory, string issuer = "http://127.0.0.1:1") => new()
+    {
+        ["ADMIN_DATA"] = Path.Combine(directory, "admin"),
+        ["OIDC_ISSUER"] = issuer,
+        ["OIDC_CLIENT_ID"] = "hub-test",
+        ["OIDC_CLIENT_SECRET"] = "oidc-secret-do-not-log",
+    };
+
     public static async Task<Harness> StartAsync(Dictionary<string, string?>? overrides = null, JikkyoUpstream? jikkyo = null, Uri? nxOrigin = null, Uri? kakologOrigin = null)
     {
         var provider = await FakeProvider.StartAsync();
@@ -247,7 +257,8 @@ sealed class Harness : IAsyncDisposable
         var (hubSettings, settings) = Load(env);
         var logs = new CapturedLogs();
         var time = new ManualTime();
-        var builder = WebApplication.CreateSlimBuilder();
+        // 静的ファイルの目録は本体のアプリ名で探す
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "denpa-hub" });
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(logs);
@@ -255,7 +266,7 @@ sealed class Harness : IAsyncDisposable
         var jikkyoSettings = JikkyoSettings.Load(new DenpaHub.Env(name => env.GetValueOrDefault(name)));
         if (jikkyoSettings is not null)
             jikkyoSettings = jikkyoSettings with { NxOrigin = nxOrigin ?? jikkyoSettings.NxOrigin, KakologOrigin = kakologOrigin ?? jikkyoSettings.KakologOrigin };
-        var app = Hub.Build(builder, hubSettings, settings, provider.Handler, time, ranking, jikkyoSettings, jikkyo);
+        var app = Hub.Build(builder, hubSettings, settings, provider.Handler, time, ranking, jikkyoSettings, jikkyo, AdminSettings.Load(new DenpaHub.Env(name => env.GetValueOrDefault(name))));
         await app.StartAsync();
         var relay = app.GetTestServer().CreateClient();
         relay.BaseAddress = new Uri(RelayOrigin);

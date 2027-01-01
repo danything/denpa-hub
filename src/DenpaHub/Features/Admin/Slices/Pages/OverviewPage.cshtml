@@ -1,0 +1,24 @@
+@inherits RazorSlice<OverviewModel>
+@implements IUsesLayout<Layout, LayoutModel>
+@functions {
+    public LayoutModel LayoutModel => new("概要", Model.Links, AdminFeature.Root);
+}
+<h1>概要</h1>
+@foreach (var group in Model.Stats.GroupBy(s => s.Group))
+{
+    <section class="section">
+        <h2>@group.Key</h2>
+        <dl class="facts item">
+            @foreach (var s in group)
+            {
+                <dt>@s.Label</dt>
+                <dd class="num">@s.Value.ToString("N0")</dd>
+            }
+        </dl>
+    </section>
+}
+@if (Model.Stats.Count == 0)
+{
+    <p class="muted">この hub には、番組ランキングも実況も入っていません。</p>
+}
+<form method="post" action="@AdminFeature.Root/logout" hx-boost="false"><button class="secondary">ログアウト</button></form>

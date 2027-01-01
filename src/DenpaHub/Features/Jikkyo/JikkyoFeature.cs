@@ -54,7 +54,7 @@ public static partial class JikkyoFeature
             var http = new HttpClient(upstream?.Http ?? new SocketsHttpHandler(), disposeHandler: upstream?.Http is null);
             http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
             return new Kakolog(settings, http, sp.GetRequiredService<JikkyoStore>(), sp.GetRequiredService<Identity>(),
-                sp.GetRequiredService<PolicyHolder>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Kakolog>>());
+                sp.GetRequiredService<Moderation>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Kakolog>>());
         });
         services.AddHostedService<JikkyoWorker>();
     }
@@ -247,7 +247,8 @@ public static partial class JikkyoFeature
         var identity = Get<Identity>(context);
         var now = Now(context);
         var stored = identity.Author(home, author);
-        if (policy.BlockedHomes.Contains(home) || policy.BlockedAuthors.Contains(stored))
+        var moderation = Get<Moderation>(context);
+        if (moderation.Blocks(home, stored))
         {
             Log(context).LogInformation("jikkyo post rejected: blocked");
             await Hub.ErrorAsync(context, StatusCodes.Status403Forbidden, "blocked");
@@ -261,7 +262,7 @@ public static partial class JikkyoFeature
             return;
         }
         var body = text.Trim();
-        if (Refused(body, policy))
+        if (Refused(body, policy) || moderation.IsNg(body))
         {
             Log(context).LogInformation("jikkyo post rejected: text");
             await Hub.ErrorAsync(context, StatusCodes.Status400BadRequest, "rejected");
@@ -320,13 +321,12 @@ public static partial class JikkyoFeature
         return value.ValueKind == JsonValueKind.String ? value.GetString() : throw new JsonException();
     }
 
-    /// <summary>本文の決まり (denpa の post.ts の refusal と同じ。長さと NG ワードは方針から)</summary>
+    /// <summary>本文の決まり (denpa の post.ts の refusal と同じ。長さは方針から)</summary>
     internal static bool Refused(string body, Policy policy) =>
         body.Length == 0
         || body.Any(c => char.IsControl(c) || c is (char)0x2028 or (char)0x2029)
         || Comment.IsOperator(body)
-        || Policy.Graphemes(body) > policy.MaxLength
-        || policy.IsNg(body);
+        || Policy.Graphemes(body) > policy.MaxLength;
 
     /// <summary>Authorization: Bearer の値。トークンの形 (32 バイトの base64url。43 文字) でなければ null</summary>
     internal static string? BearerToken(HttpContext context)
@@ -472,11 +472,10 @@ public sealed class JikkyoWorker(PolicyHolder policy, JikkyoStore store, LiveHub
         {
             var now = time.GetUtcNow();
             foreach (var author in store.AuthorsSince((now - HubUsers.Span).ToUnixTimeMilliseconds())) users.Add(identity.NxUserId(author), now);
-            Apply(policy.Current);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // 止めない。戻ってきた写しを見分けられないのは直近に書いた人の分だけで、方針は次の読み直しで当てる
+            // 止めない。戻ってきた写しを見分けられないのは直近に書いた人の分だけ
             log.LogError("jikkyo worker start failed ({Type})", e.GetType().Name);
         }
         var cleaned = DateTimeOffset.MinValue;
@@ -504,7 +503,7 @@ public sealed class JikkyoWorker(PolicyHolder policy, JikkyoStore store, LiveHub
             {
                 log.LogInformation("jikkyo policy reloaded");
                 warned = false;
-                Apply(next);
+                live.Apply(next);
             }
         }
         catch (Exception e) when (e is PolicyException or IOException or UnauthorizedAccessException)
@@ -522,12 +521,5 @@ public sealed class JikkyoWorker(PolicyHolder policy, JikkyoStore store, LiveHub
             var (comments, tokens) = store.Cleanup(now, policy.Current.RetentionDays);
             log.LogInformation("jikkyo cleanup: comments={Comments} tokens={Tokens}", comments, tokens);
         }
-    }
-
-    void Apply(Policy next)
-    {
-        var removed = store.Remove(next.RemovedComments);
-        if (removed > 0) log.LogInformation("jikkyo comments removed: {Count}", removed);
-        live.Apply(next);
     }
 }

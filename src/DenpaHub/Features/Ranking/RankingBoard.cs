@@ -5,11 +5,11 @@ namespace DenpaHub.Features.Ranking;
 
 /// <summary>
 /// メモリに置く順位 (人気の番組)。毎時 0 分に作り直し、全部のトークンに同じものを返す。
-/// 数えるのは家の数 (予約した家とライブで観た家の和集合。1 家 1) で、切り下げずに返す。出す番組の下限 (<see cref="RankingPolicy.MinHomes"/>) と
-/// 出さない番組名は運営の方針にあり、決まりは docs/ranking.md の「少ない人数の番組は出さない」。
+/// 数えるのは家の数 (予約した家とライブで観た家の和集合。1 家 1) で、切り下げずに返す。出す番組の下限は運営の方針 (<see cref="RankingPolicy.MinHomes"/>) に、
+/// 出さない番組名は管理画面で止めた一覧 (<see cref="Moderation.Hides"/>) にある。下限の決まりは docs/ranking.md の「少ない人数の番組は出さない」。
 /// 地上波の地域をまたぐ放送は、同じ番組を 1 つにまとめてから数える (<see cref="Grouping"/>)
 /// </summary>
-public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy, TimeProvider time)
+public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy, Moderation moderation, TimeProvider time)
 {
     /// <summary>持っておく件数。GET /ranking の limit の上限</summary>
     public const int MaxEntries = 300;
@@ -20,7 +20,7 @@ public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy,
 
     /// <summary>
     /// いま返している順位と、その元にした番組。<paramref name="Programs"/> は、読んだときに方針の下限以上だった番組の全部で、
-    /// 方針が変わったときに読み直さずに並べ直すのに使う
+    /// 方針か止めた番組名が変わったときに読み直さずに並べ直すのに使う
     /// </summary>
     sealed record Snapshot(DateTimeOffset GeneratedAt, IReadOnlyList<Entry> Entries, IReadOnlyList<Listed> Programs);
 
@@ -33,7 +33,9 @@ public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy,
     /// <param name="Affiliation">地上波の系列の名前 (「TBS 系」)。無ければ null</param>
     public sealed record Entry(int Rank, int Votes, Candidate Lead, IReadOnlyList<Candidate> Airings, string? Affiliation);
 
-    Snapshot current = new(DateTimeOffset.MinValue, [], []);
+    /// <summary>毎時 0 分の作り直しと管理画面からの並べ直しが重なっても、古いほうで上書きしないためのロック</summary>
+    readonly Lock gate = new();
+    volatile Snapshot current = new(DateTimeOffset.MinValue, [], []);
 
     public IReadOnlyList<Entry> Entries => current.Entries;
 
@@ -54,22 +56,21 @@ public sealed class RankingBoard(RankingStore store, RankingPolicyHolder policy,
             })
             .Where(e => e.Homes >= p.MinHomes)
             .ToList();
-        current = new Snapshot(now, Rank(programs, p), programs);
+        lock (gate) current = new Snapshot(now, Rank(programs), programs);
     }
 
     /// <summary>
-    /// 方針が変わったときに、毎時 0 分に読んだ番組を新しい方針で並べ直す。票は読み直さない (並べ直しから、0 分のあとに送った家の票が見えないように)。
+    /// 方針か止めた番組名が変わったときに、毎時 0 分に読んだ番組を並べ直す。票は読み直さない (並べ直しから、0 分のあとに送った家の票が見えないように)。
     /// 下限を下げたときは、前の下限より少ない番組が次の毎時 0 分に入る
     /// </summary>
-    public void Apply(RankingPolicy next)
+    public void Apply()
     {
-        var snapshot = current;
-        current = snapshot with { Entries = Rank(snapshot.Programs, next) };
+        lock (gate) current = current with { Entries = Rank(current.Programs) };
     }
 
-    /// <summary>下限に届かない番組と出さない名前の番組を外し、数の多い順に並べる。同じ数の中は放送の順</summary>
-    static List<Entry> Rank(IEnumerable<Listed> programs, RankingPolicy p) => [.. programs
-        .Where(e => e.Homes >= p.MinHomes && !p.Hides(e.Lead.Name))
+    /// <summary>いまの方針の下限に届かない番組と出さない名前の番組を外し、数の多い順に並べる。同じ数の中は放送の順</summary>
+    List<Entry> Rank(IEnumerable<Listed> programs) => [.. programs
+        .Where(e => e.Homes >= policy.Current.MinHomes && !moderation.Hides(e.Lead.Name))
         .OrderByDescending(e => e.Homes)
         .ThenBy(e => e.Airings[0].StartAt)
         .ThenBy(e => e.Airings[0].Id.NetworkId)
@@ -184,7 +185,7 @@ public sealed class RankingWorker(RankingStore store, RankingBoard board, Rankin
         var now = time.GetUtcNow();
         if (now < due)
         {
-            if (changed) board.Apply(policy.Current);
+            if (changed) board.Apply();
             return due;
         }
         try
@@ -198,7 +199,7 @@ public sealed class RankingWorker(RankingStore store, RankingBoard board, Rankin
         {
             // 次の回に作り直す。順位は前のものを返し続ける (方針が変わっていれば、並べ直しだけはする)
             log.LogError("ranking rebuild failed ({Type})", e.GetType().Name);
-            if (changed) board.Apply(policy.Current);
+            if (changed) board.Apply();
         }
         return now + UntilNext(now);
     }

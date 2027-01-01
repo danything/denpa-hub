@@ -28,7 +28,7 @@ public sealed class Subscription(ChannelReader<LiveEvent> reader, Action leave) 
 /// **局ごとの NX-Jikkyo の受け手をまとめる。** 購読者がいる局にだけ繋ぐ。局は方針の一覧で絞ってから来る。
 /// 独自コメントも同じ控えに入れて配る。通し番号は hub の中で 1 つ (局を閉じて開き直しても戻らない)。<see cref="Epoch"/> は起動ごとに替わる
 /// </summary>
-public sealed class LiveHub(JikkyoSettings settings, NxConnect connect, PolicyHolder policy, HubUsers users, JikkyoStore store, TimeProvider time, ILogger<LiveHub> log) : IDisposable
+public sealed class LiveHub(JikkyoSettings settings, NxConnect connect, Moderation moderation, HubUsers users, JikkyoStore store, TimeProvider time, ILogger<LiveHub> log) : IDisposable
 {
     /// <summary>起動ごとに替わる印。denpa はこれが替わったら通し番号を捨てて最初から受ける</summary>
     public string Epoch { get; } = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
@@ -45,7 +45,7 @@ public sealed class LiveHub(JikkyoSettings settings, NxConnect connect, PolicyHo
         {
             if (!channels.TryGetValue(channel, out var live))
             {
-                live = new NxChannel(channel, settings, connect, policy, users, time, log, Retire, () => Interlocked.Increment(ref seq));
+                live = new NxChannel(channel, settings, connect, moderation, users, time, log, Retire, () => Interlocked.Increment(ref seq));
                 // 繋ぐ前の 15 分の独自コメントを控えに入れておく (hub を立て直した直後や、しばらく誰も観ていなかった局)
                 var now = time.GetUtcNow().ToUnixTimeMilliseconds();
                 live.Seed(store.Comments(channel, now - (long)NxChannel.Keep.TotalMilliseconds, now + 1).Where(c => c is { Removed: false, Official: false }).Select(c => c.ToComment()));
@@ -61,19 +61,25 @@ public sealed class LiveHub(JikkyoSettings settings, NxConnect connect, PolicyHo
         if (channels.TryGetValue(channel, out var live)) live.Add([comment]);
     }
 
-    /// <summary>方針で消したもの・NG ワードを、控えからも外す</summary>
+    /// <summary>方針の一覧から外した局を閉じる (購読も終わり、denpa が繋ぎ直すと unknown_channel で断る)</summary>
     public void Apply(Policy next)
     {
         foreach (var live in channels.Values)
         {
-            live.Filter(next);
-            // 一覧から外した局は閉じる (購読も終わり、denpa が繋ぎ直すと unknown_channel で断る)
-            if (!next.Channels.Contains(live.Name))
-            {
-                lock (gate) channels.TryRemove(new KeyValuePair<string, NxChannel>(live.Name, live));
-                live.Dispose();
-            }
+            if (next.Channels.Contains(live.Name)) continue;
+            lock (gate) channels.TryRemove(new KeyValuePair<string, NxChannel>(live.Name, live));
+            live.Dispose();
         }
+    }
+
+    /// <summary>
+    /// 消した独自コメントを控えからも外す。DB から消したあとに呼ぶ。
+    /// 局を開くところ (<see cref="Subscribe"/>。DB を読んで控えに入れる) と同じロックを取るので、消す前に読んだものも残らない
+    /// </summary>
+    public void Drop(string id)
+    {
+        lock (gate)
+            foreach (var live in channels.Values) live.Drop(id);
     }
 
     /// <summary>NX-Jikkyo に繋がっているか (書き込みを中継するか決める)</summary>
@@ -119,7 +125,7 @@ public sealed class NxChannel : IDisposable
     readonly string channel;
     readonly JikkyoSettings settings;
     readonly NxConnect connect;
-    readonly PolicyHolder policy;
+    readonly Moderation moderation;
     readonly HubUsers users;
     readonly TimeProvider time;
     readonly ILogger log;
@@ -141,13 +147,13 @@ public sealed class NxChannel : IDisposable
         get { lock (gate) return up; }
     }
 
-    internal NxChannel(string channel, JikkyoSettings settings, NxConnect connect, PolicyHolder policy, HubUsers users, TimeProvider time, ILogger log, Func<NxChannel, bool> retire, Func<long> next)
+    internal NxChannel(string channel, JikkyoSettings settings, NxConnect connect, Moderation moderation, HubUsers users, TimeProvider time, ILogger log, Func<NxChannel, bool> retire, Func<long> next)
     {
         this.next = next;
         this.channel = channel;
         this.settings = settings;
         this.connect = connect;
-        this.policy = policy;
+        this.moderation = moderation;
         this.users = users;
         this.time = time;
         this.log = log;
@@ -169,10 +175,9 @@ public sealed class NxChannel : IDisposable
             linger = null;
             Trim();
             queue.Writer.TryWrite(new LiveEvent.State(up));
-            var p = policy.Current;
             // 控えは時刻の順で、通し番号の順ではない (繋いだときの遡りは、古いものが後から大きい番号で入る)。先頭の番号では比べず、受けていない番号のものだけを送る
             var from = after ?? long.MinValue;
-            var recent = ring.Where(e => e.Seq > from && !p.IsNg(e.C.Text)).TakeLast(SendCount).ToList();
+            var recent = ring.Where(e => e.Seq > from && !moderation.IsNg(e.C.Text)).TakeLast(SendCount).ToList();
             if (recent.Count > 0) queue.Writer.TryWrite(new LiveEvent.Comments([.. recent.Select(e => e.C)], recent.Max(e => e.Seq)));
             subscribers.Add(queue);
             loop ??= Task.Run(() => RunAsync(stop.Token));
@@ -205,12 +210,11 @@ public sealed class NxChannel : IDisposable
     /// <summary>控えに足して配る。同じ時刻・同じ本文のものと、NG ワードを含むものは配らない</summary>
     internal void Add(IEnumerable<Comment> comments)
     {
-        var p = policy.Current;
         List<(long Seq, Comment C)> added = [];
         lock (gate)
         {
             foreach (var comment in comments)
-                if (Insert(comment) is { } seq && !p.IsNg(comment.Text)) added.Add((seq, comment));
+                if (Insert(comment) is { } seq && !moderation.IsNg(comment.Text)) added.Add((seq, comment));
             Trim();
             if (added.Count == 0) return;
             var message = new LiveEvent.Comments([.. added.Select(e => e.C)], added.Max(e => e.Seq));
@@ -218,19 +222,14 @@ public sealed class NxChannel : IDisposable
         }
     }
 
-    internal void Filter(Policy next)
+    internal void Drop(string id)
     {
         lock (gate)
         {
-            for (var i = ring.Count - 1; i >= 0; i--)
-            {
-                var c = ring[i].C;
-                if ((c.Id is not null && next.RemovedComments.Contains(c.Id)) || next.IsNg(c.Text))
-                {
-                    keys.Remove(c.Key);
-                    ring.RemoveAt(i);
-                }
-            }
+            var at = ring.FindIndex(e => e.C.Id == id);
+            if (at < 0) return;
+            keys.Remove(ring[at].C.Key);
+            ring.RemoveAt(at);
         }
     }
 

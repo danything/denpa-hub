@@ -43,7 +43,7 @@ denpa の画面         denpa-hub                     ニコニコ
 
 ## エンドポイント
 
-どの応答にも `Cache-Control: no-store`・`Referrer-Policy: no-referrer`・`X-Content-Type-Options: nosniff`・
+管理画面 ([admin.md](admin.md)) を除くどの応答にも `Cache-Control: no-store`・`Referrer-Policy: no-referrer`・`X-Content-Type-Options: nosniff`・
 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` を付けます。
 
 ### `GET /niconico/authorize`

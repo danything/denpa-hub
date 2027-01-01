@@ -81,7 +81,7 @@ jobs:
           set -eu
           key=$(openssl rand -base64 32)
           mkdir -p "$RUNNER_TEMP/ranking"
-          echo '{"minHomes":2,"hiddenNames":[]}' > "$RUNNER_TEMP/ranking/policy.json"
+          echo '{"minHomes":2}' > "$RUNNER_TEMP/ranking/policy.json"
           docker run -d --name smoke -p 8080:8080 --read-only --tmpfs /data:uid=65532,gid=65532 \
             -v "$RUNNER_TEMP/ranking:/config:ro" \
             -e PUBLIC_ORIGIN=https://hub.example.jp \
@@ -102,12 +102,10 @@ jobs:
           docker logs smoke 2>&1 | grep -q "ranking votes: add=1"
           # 外部に示す集計の読み出し (同じ実行ファイルを引数付きで、動いているコンテナの中で動かす)
           docker exec smoke /app/denpa-hub tallies --from 2026-11-01 | grep -qF '"tallies": []'
-          # 使われ方の数の読み出し (1 つのトークンが 1 つの放送に票を入れた)
-          docker exec smoke /app/denpa-hub stats > "$RUNNER_TEMP/ranking/stats.tsv"
-          grep -qx "$(printf 'ranking_tokens\t1')" "$RUNNER_TEMP/ranking/stats.tsv"
-          grep -qx "$(printf 'ranking_airings\t1')" "$RUNNER_TEMP/ranking/stats.tsv"
+          # 管理画面を入れていなければ /admin は無い
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/admin)" = 404
           docker rm -f smoke
-      # 実況のコメントの中継を入れて動かし、方針のファイルを読み、独自コメントを SQLite に書けることを見る。
+      # 実況のコメントの中継と管理画面を入れて動かし、方針のファイルを読み、独自コメントを SQLite に書けることと、管理画面がログインを求め、静的ファイルを配ることを見る。
       # NX-Jikkyo と過去ログ API には繋がない (購読と過去ログは呼ばず、中継は方針で切る)
       - name: Smoke (jikkyo)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
@@ -117,7 +115,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jikkyo"
           cat > "$RUNNER_TEMP/jikkyo/policy.json" <<'JSON'
           {"retentionDays":30,"maxLength":60,"postGapSeconds":3,"relayToNx":false,"maxAuthorsPerHome":8,
-           "channels":["jk1"],"ngWords":[],"blockedHomes":[],"blockedAuthors":[],"removedComments":[]}
+           "channels":["jk1"]}
           JSON
           docker run -d --name smoke-jikkyo -p 8080:8080 --read-only --tmpfs /data:uid=65532,gid=65532 \
             -v "$RUNNER_TEMP/jikkyo:/config:ro" \
@@ -128,17 +126,21 @@ jobs:
             -e 'NICONICO_LIVE_PROGRAM_URL=https://provider.example/program?ch={channel}' -e NICONICO_LIVE_PROGRAM_FIELD=/program \
             -e 'NICONICO_LIVE_WATCH_URL=https://provider.example/watch?program={program}&user={user}' \
             -e JIKKYO_DATA=/data/jikkyo.db -e JIKKYO_KEY="$key" -e JIKKYO_POLICY=/config/policy.json \
+            -e ADMIN_DATA=/data/admin -e OIDC_ISSUER=http://127.0.0.1:9 -e OIDC_CLIENT_ID=smoke -e OIDC_CLIENT_SECRET=smoke \
             "ghcr.io/${{ github.repository }}:ci"
           for _ in $(seq 30); do curl -fsS http://localhost:8080/healthz >/dev/null 2>&1 && break; sleep 1; done
           docker logs smoke-jikkyo 2>&1 | grep -q "jikkyo: on"
           token=$(curl -fsS -X POST http://localhost:8080/jikkyo/tokens | sed -E 's/.*"token":"([^"]+)".*/\1/')
           curl -fsS -X POST http://localhost:8080/jikkyo/channels/jk1/comments -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             -d '{"author":"AAAAAAAAAAAAAAAAAAAAAA","text":"スモーク","color":"red"}' | grep -q '"id":'
-          # 削除依頼を調べるときの読み出し (同じ実行ファイルを引数付きで、動いているコンテナの中で動かす)
-          docker exec smoke-jikkyo /app/denpa-hub comments jk1 "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)" "$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" \
-            | grep -qF 'スモーク'
-          # 使われ方の数の読み出し (ランキングを入れていないので、実況の数だけ)
-          docker exec smoke-jikkyo /app/denpa-hub stats > "$RUNNER_TEMP/jikkyo/stats.tsv"
-          grep -qx "$(printf 'jikkyo_comments_24h\t1')" "$RUNNER_TEMP/jikkyo/stats.tsv"
-          if grep -q '^ranking_' "$RUNNER_TEMP/jikkyo/stats.tsv"; then exit 1; fi
+          docker logs smoke-jikkyo 2>&1 | grep -q "admin: on"
+          page=$(curl -fsS http://localhost:8080/admin/logged-out)
+          echo "$page" | grep -qF 'ログアウトしました'
+          # Dockerfile が置く blades.css と htmx.js も、ハッシュの入った URL で配る
+          for name in app blades htmx icon; do
+            url=$(echo "$page" | grep -oE "/admin/$name\.[a-z0-9]+\.(css|js|svg)" | head -n 1)
+            curl -fsS "http://localhost:8080$url" >/dev/null
+          done
+          # ほかのサイトからの操作は、ログインを見る前に断る
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/admin/bans)" = 403
           docker rm -f smoke-jikkyo

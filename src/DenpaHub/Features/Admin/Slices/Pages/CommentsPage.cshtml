@@ -1,0 +1,110 @@
+@inherits RazorSlice<CommentsModel>
+@implements IUsesLayout<Layout, LayoutModel>
+@functions {
+    const string Path = AdminFeature.Root + "/comments";
+    public LayoutModel LayoutModel => new("コメント", Model.Links, Path);
+}
+<h1>コメント</h1>
+<p class="muted">denpa から hub に書かれた独自コメントです。NX-Jikkyo と公式のコメントは hub に残らないので、ここには出ません。</p>
+<form class="filters" method="get" action="@Path">
+    <label class="field">
+        <span>局</span>
+        <select name="channel">
+            <option value="">すべて</option>
+            @foreach (var c in Model.Channels)
+            {
+                <option value="@c" selected="@(c == Model.Filter.Channel)">@c</option>
+            }
+        </select>
+    </label>
+    <label class="field"><span>ここから (日本時間)</span><input type="datetime-local" name="from" value="@Model.Filter.From" /></label>
+    <label class="field"><span>ここまで (日本時間)</span><input type="datetime-local" name="to" value="@Model.Filter.To" /></label>
+    <label class="field"><span>本文に含む語</span><input type="search" name="text" value="@Model.Filter.Text" /></label>
+    <label class="field"><span>利用者の ID</span><input name="author" value="@Model.Filter.Author" /></label>
+    <label class="field"><span>家の ID</span><input name="home" value="@Model.Filter.Home" /></label>
+    <div class="actions">
+        <button>検索</button>
+        <a href="@Path">条件を消す</a>
+    </div>
+</form>
+@if (Model.Comments.Count == 0)
+{
+    <p class="empty-state">
+        <b>当てはまるものはありません</b>
+        <span class="muted">探しているコメントが NX-Jikkyo のものなら、NX-Jikkyo の運営者に依頼するよう案内します。hub で止められるのは NG ワードだけです。</span>
+    </p>
+}
+<ul class="item-list">
+    @foreach (var c in Model.Comments)
+    {
+        <li class="item" id="comment-@c.Id">
+            <div class="meta">
+                <span class="num">@Format.Time(DateTimeOffset.FromUnixTimeMilliseconds(c.At))</span>
+                <span>@c.Channel</span>
+                @if (c.Removed)
+                {
+                    <span class="tag error">削除済み</span>
+                }
+                @if (c.Relayed)
+                {
+                    <span class="tag">NX-Jikkyo にも書いた</span>
+                }
+                @if (c.Official)
+                {
+                    <span class="tag">公式にも書いた</span>
+                }
+                @if (!c.Removed && Model.Moderation.IsNg(c.Text))
+                {
+                    <span class="tag warning">NG ワード</span>
+                }
+            </div>
+            @if (!c.Removed)
+            {
+                <p class="text">@c.Text</p>
+            }
+            <div class="actions">
+                @foreach (var (kind, label, value, filter) in new[]
+                {
+                    (BanKind.Author, "利用者", c.Author, Model.Filter with { Author = c.Author, Before = "" }),
+                    (BanKind.Home, "家", c.Home, Model.Filter with { Home = c.Home, Before = "" }),
+                })
+                {
+                    <span class="who">
+                        <a href="@filter.Url" title="@value">@label @value[..8]</a>
+                        @if (Model.Stopped(kind, value))
+                        {
+                            <span class="tag warning">停止中</span>
+                        }
+                        else
+                        {
+                            <form method="post" action="@AdminFeature.Root/bans">
+                                <input type="hidden" name="kind" value="@kind" />
+                                <input type="hidden" name="value" value="@value" />
+                                <input type="hidden" name="back" value="@Model.Filter.Url" />
+                                <button class="secondary" aria-label="@(label)の書き込みを停止">書き込みを停止</button>
+                            </form>
+                        }
+                    </span>
+                }
+                @if (!c.Removed)
+                {
+                    <details>
+                        <summary>削除</summary>
+                        <form method="post" action="@Path/@c.Id/remove">
+                            <input type="hidden" name="back" value="@Model.Filter.Url" />
+                            <button class="danger">削除を確定</button>
+                        </form>
+                    </details>
+                }
+            </div>
+            @if (!c.Removed && c.Relayed)
+            {
+                <p class="small muted">hub から削除しても、NX-Jikkyo に書いた分は残ります。</p>
+            }
+        </li>
+    }
+</ul>
+@if (Model.Next is { } next)
+{
+    <p><a class="button" href="@((Model.Filter with { Before = next }).Url)">前の @CommentSearch.PageSize 件</a></p>
+}
