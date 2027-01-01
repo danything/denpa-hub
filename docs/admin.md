@@ -60,4 +60,6 @@ OIDC (認可コードフローと PKCE) でログインし、ID トークンの 
 | `OIDC_CLIENT_SECRET` | `ADMIN_DATA` があれば要る | クライアントのシークレット                                                                                                           |
 | `OIDC_ROLE`          | 任意                      | 通すロール。既定は `admin`                                                                                                           |
 
+ルートを読み取り専用にして動かすときは、`/tmp` も書けるようにします。ログインの鍵を作るときに一時ファイルを置くので、無いとログインできません。
+
 IdP に登録するリダイレクト URI は `<PUBLIC_ORIGIN>/admin/login/callback` です。
