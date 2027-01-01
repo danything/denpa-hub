@@ -64,9 +64,9 @@ public static class CommentSearch
         return (list, $"{list[^1].At}.{list[^1].Id}");
     }
 
-    /// <summary>画面に入れた日本時間 (datetime-local の形) を unix ms に。空か形が違えば null</summary>
+    /// <summary>画面に入れた日本時間 (datetime-local の形) を unix ms に。空か形が違えば null。9 時間ずらすと表せない最初の日も null</summary>
     static long? Ms(string text) =>
-        DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local) && local.Kind == DateTimeKind.Unspecified
+        DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local) && local.Kind == DateTimeKind.Unspecified && local > DateTime.MinValue.AddDays(1)
             ? new DateTimeOffset(local, TimeSpan.FromHours(9)).ToUnixTimeMilliseconds()
             : null;
 }

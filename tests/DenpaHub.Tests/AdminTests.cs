@@ -210,8 +210,9 @@ public sealed partial class AdminTests
         await using var idp = await FakeIdp.StartAsync(Ct);
         await using var h = await JikkyoHarness.StartAsync(idp.Issuer);
         var store = h.Hub.App.Services.GetRequiredService<JikkyoStore>();
-        // 2026-11-28 21:00:00 (日本時間) から 1 秒ごと。最後の 2 件は同じ時刻
-        var start = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        // 昨日 (UTC の日付) の 21:00:00 (日本時間) から 1 秒ごと。最後の 2 件は同じ時刻。古い日付にすると、起動したときの掃除が消す
+        var day = h.Hub.Time.Now.UtcDateTime.Date.AddDays(-1);
+        var start = new DateTimeOffset(day.AddHours(12), TimeSpan.Zero).ToUnixTimeMilliseconds();
         for (var i = 0; i < 150; i++)
             store.AddComment(new StoredComment($"id-{i:000}", i % 2 == 0 ? "jk1" : "jk9", start + Math.Min(i, 148) * 1000, $"本文{i:000}", null, new string(i < 75 ? 'a' : 'b', 16), new string('c', 32), false));
         store.MarkRelayed("id-003");
@@ -226,11 +227,13 @@ public sealed partial class AdminTests
         async Task<string> Found(string query) => string.Join(' ', Body().Matches(await browser.PageAsync("/admin/comments?" + query, Ct)).Select(m => m.Groups[1].Value));
         Assert.AreEqual("003", await Found("text=" + Uri.EscapeDataString("本文003")));
         Assert.AreEqual("", await Found("text=%25"));
-        Assert.AreEqual("074 073", await Found("home=aaaaaaaaaaaaaaaa&from=2026-11-28T21:01:13"));
-        Assert.AreEqual("001", await Found("channel=jk9&to=2026-11-28T21:00:03"));
+        Assert.AreEqual("074 073", await Found($"home=aaaaaaaaaaaaaaaa&from={day:yyyy-MM-dd}T21:01:13"));
+        Assert.AreEqual("001", await Found($"channel=jk9&to={day:yyyy-MM-dd}T21:00:03"));
+        // 表せない日時は無いものとして扱う
+        Assert.AreEqual("003", await Found("from=0001-01-01T00:00&text=" + Uri.EscapeDataString("本文003")));
         var relayed = await browser.PageAsync("/admin/comments?text=" + Uri.EscapeDataString("本文003"), Ct);
         Assert.Contains("NX-Jikkyo にも書いた", relayed);
-        Assert.Contains("2026/11/28 21:00:03", relayed);
+        Assert.Contains($"{day:yyyy}/{day:MM}/{day:dd} 21:00:03", relayed);
     }
 
     [TestMethod]
