@@ -1,13 +1,14 @@
-# denpa-hub 本体。番組ランキングと実況のデータ (SQLite のファイルを 1 つずつ) を同じ PVC に置くので、1 台だけで動かし、
+# denpa-hub 本体。番組ランキングと実況と管理画面のデータ (SQLite のファイルを 1 つずつ) を同じ PVC に置くので、1 台だけで動かし、
 # 入れ替えは Recreate にする (同じファイルを 2 つのプロセスで開かないように。docs/ranking.md と docs/jikkyo.md の「データの持ち方」)。
 # データのバックアップは取らない (票はどれも数が決まれば消すもので、失っても denpa が送り直せば戻る。外部に示す集計は、示すときに denpa-hub tallies で読み出して手元に残す。
-# 実況の独自コメントは保存期間を過ぎれば消すもので、失えば録画の過去ログから抜けるだけ)。
+# 実況の独自コメントは保存期間を過ぎれば消すもので、失えば録画の過去ログから抜けるだけ。管理画面の止める一覧は、失ったら止め直す)。
 #
 # 設定のうちリポジトリに書いてよいものはここに、書かないもの (シークレットとニコニコ固有の値) は
-# SOPS で暗号化した secrets.sops.yaml・live.sops.yaml・jikkyo.sops.yaml から sops-secrets-operator が作る Secret denpa-hub・denpa-hub-live・denpa-hub-jikkyo にあり、envFrom で全部読む。
+# SOPS で暗号化した secrets.sops.yaml・live.sops.yaml・jikkyo.sops.yaml・admin.sops.yaml から sops-secrets-operator が作る Secret denpa-hub・denpa-hub-live・denpa-hub-jikkyo・denpa-hub-admin にあり、envFrom で全部読む。
 # ランキングの印の鍵 RANKING_MARK_KEY も Secret denpa-hub にある。**ランキングの入ったイメージは、RANKING_DATA があるのに鍵が無いと起動しない。**
 # 方針のファイル (RANKING_POLICY) が要るのは v0.7.0 より後のイメージで、v0.7.0 は RANKING_POLICY を読まない。
 # 実況も同じく、JIKKYO_DATA があるのに JIKKYO_KEY (Secret denpa-hub-jikkyo) か方針のファイルが無いと起動しない。
+# 管理画面も、ADMIN_DATA があるのに OIDC_CLIENT_SECRET (Secret denpa-hub-admin) が無いと起動しない。
 # Secret の値を書き換えると、Reloader の注釈で Pod が入れ替わる。運営の方針 (jikkyo-policy.yaml・ranking-policy.yaml の ConfigMap) は入れ替えずに hub が読み直す。
 #
 # イメージは v* のタグを push すると CI が ghcr.io に出す。入れ替えるときはタグと digest を両方書き換える。
@@ -72,7 +73,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: denpa-hub
-          image: ghcr.io/danything/denpa-hub:v0.10.0@sha256:d77be4f9c50db4a50323a9e962b12c46f8d357d56fdc1d64c766b3a33f7f8194
+          image: ghcr.io/danything/denpa-hub:v0.11.0@sha256:5292bbf8aa6dfe4d4df211520dee11cfd240a9e840d4b1a373b0f2ebc57dbb24
           ports:
             - containerPort: 8080
           env:
@@ -110,6 +111,14 @@ spec:
             # 実況の運営の方針 (jikkyo-policy.yaml の ConfigMap を /config に載せたもの)
             - name: JIKKYO_POLICY
               value: /config/jikkyo-policy.json
+            # 管理画面 (https://dh.doany.io/admin) の止める一覧とログインの Cookie の鍵。同じ PVC に置く
+            - name: ADMIN_DATA
+              value: /data/admin
+            # 共用の Entra のアプリ登録 (戻り先は danything/gitops の pulumi/entra.ts)。入れるのはアプリロール admin のある人だけ。シークレットは Secret denpa-hub-admin から読む
+            - name: OIDC_ISSUER
+              value: https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0
+            - name: OIDC_CLIENT_ID
+              value: b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e
             # GC のヒープの上限。メモリの上限 (384Mi) の 8 割 (16 進で書く。0x13333333 = 322122547 バイト)。
             # 過去ログのキャッシュと局ごとの控えのぶん (docs/jikkyo.md の「メモリ」)
             - name: DOTNET_GCHeapHardLimit
@@ -121,6 +130,8 @@ spec:
                 name: denpa-hub-live
             - secretRef:
                 name: denpa-hub-jikkyo
+            - secretRef:
+                name: denpa-hub-admin
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

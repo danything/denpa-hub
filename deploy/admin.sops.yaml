@@ -1,0 +1,39 @@
+# 管理画面のログインに使うシークレット (docs/admin.md の「設定」)
+#   OIDC_CLIENT_SECRET … Entra の共用のアプリ登録のシークレット (danything/gitops の deploy/auth の oidc-client-secret と同じ値。変えるときは一緒に変える)
+# 値は SOPS で暗号化してある (../.sops.yaml)。直すときは danything/gitops の `tools/t sops edit <このファイル>` で開く。
+# クラスタの中では sops-secrets-operator が Secret にし、Reloader の注釈で Deployment が入れ替わる
+apiVersion: isindir.github.com/v1alpha3
+kind: SopsSecret
+metadata:
+    name: admin
+    namespace: denpa-hub
+spec:
+    secretTemplates:
+        - name: denpa-hub-admin
+          stringData:
+            OIDC_CLIENT_SECRET: ENC[AES256_GCM,data:pLy9cj6lxZcKVUlrfnRtBV5gpHuTIxwesbwcuBlk71lg2V7IBYvLkQ==,iv:wRFpZJzPR8AvOClK6ARraUAwYrt1xPo7n/BrnCEFnJA=,tag:O7oU495xyth8I9lAkXMg/A==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBVUGxxV2xsTlVUNnNwTE9M
+            a1dVUlZCaEkwTzhrOFBzNDcwbXJRQWgrNEdNCkRVSG5OcU9MMnlkV2ZEendjMFB6
+            T3JGTHVkU0s4a0VENzBSVzZTRzkyK0EKLS0tIDRCWEYzK0V6SzB4R0ozS1F5OFc1
+            U3BxM1dBTjZPZXFUOVRvbFNkcmxxcTgK6kD/bz4xIU1YhkMaYyuSgSUQ+FQd09z7
+            DtbAqeNEhsYwQBj349qD+PSDrZl/qzHAVmVkx4F94aITudbOdZPsHA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBrTURPUHd2TmpPRzB0dXdT
+            dDFObEdLSFBiOFlQbGdQQ3JDZkRBd2Z6ams0CjM0ei96NmVDKzNkdmNiTXJ5Y01N
+            NlhhZ3lFc0x3QytNRzVTc3N3eDN1Y3cKLS0tIGJ4aEI0aFhyaUhGM3pWKzVEWmFD
+            bnBJUVRkbnBOUkhZU254czZaZkV6T0kK5wSRuA+4DfiC5zCNDOUCJw1CUoposqIF
+            yjpfgkqJZPssnIYc3NjNTrIQfYyAyj3UmLauBBUmevOMLGnirPgKYA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1z36xmmvjmwg4sus6k8nx6wgp8qyew7tj76077rvv5sagcgudd4tszrmwml
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2027-01-01T08:17:31Z"
+    mac: ENC[AES256_GCM,data:+pXfSaZQoUHURU8KSkliqHb602npb8MFPrIO82gdQkPwnHcBMVDaayA4SJmeHLiTfK0QG0b0mdJUz6BQ/g03wj+76o5HD3VfeCkuDkOPOynnokBWoRaPTqaCCVCilvCXeu+EVvPGy+OtD+bqbTm8f9QCl9q0+gV4FbF28U8PDCU=,iv:ba3BhEn9v3r6LoDfn4EaokRT6OfWycNxjrfkz6WxFBg=,tag:Jh5emmPh47D7TRUqNuJDQw==,type:str]
+    mac_only_encrypted: true
+    version: 3.13.3
