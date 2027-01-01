@@ -117,7 +117,7 @@ jobs:
           {"retentionDays":30,"maxLength":60,"postGapSeconds":3,"relayToNx":false,"maxAuthorsPerHome":8,
            "channels":["jk1"]}
           JSON
-          docker run -d --name smoke-jikkyo -p 8080:8080 --read-only --tmpfs /data:uid=65532,gid=65532 \
+          docker run -d --name smoke-jikkyo -p 8080:8080 --read-only --tmpfs /tmp --tmpfs /data:uid=65532,gid=65532 \
             -v "$RUNNER_TEMP/jikkyo:/config:ro" \
             -e PUBLIC_ORIGIN=https://hub.example.jp \
             -e NICONICO_STATE_KEY="$key" -e NICONICO_CLIENT_ID=smoke -e NICONICO_CLIENT_SECRET=smoke \
@@ -134,6 +134,8 @@ jobs:
           curl -fsS -X POST http://localhost:8080/jikkyo/channels/jk1/comments -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
             -d '{"author":"AAAAAAAAAAAAAAAAAAAAAA","text":"スモーク","color":"red"}' | grep -q '"id":'
           docker logs smoke-jikkyo 2>&1 | grep -q "admin: on"
+          # ログインの鍵は起動のときに作る。作れなければログインできないので、エラーのログが無いことを見る
+          if docker logs smoke-jikkyo 2>&1 | grep -A 3 '^fail:'; then exit 1; fi
           page=$(curl -fsS http://localhost:8080/admin/logged-out)
           echo "$page" | grep -qF 'ログアウトしました'
           # Dockerfile が置く blades.css と htmx.js も、ハッシュの入った URL で配る
