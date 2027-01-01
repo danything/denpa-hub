@@ -1,0 +1,6 @@
+@implements IUsesLayout<Layout, LayoutModel>
+@functions {
+    public LayoutModel LayoutModel => new("ログアウトしました", [], "");
+}
+<h1>ログアウトしました</h1>
+<p><a class="button" href="@AdminFeature.Root" hx-boost="false">ログイン</a></p>

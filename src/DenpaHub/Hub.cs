@@ -1,3 +1,4 @@
+using DenpaHub.Features.Admin;
 using DenpaHub.Features.Jikkyo;
 using DenpaHub.Features.Niconico;
 using DenpaHub.Features.Ranking;
@@ -20,7 +21,8 @@ public static class Hub
         TimeProvider? time = null,
         RankingSettings? ranking = null,
         JikkyoSettings? jikkyo = null,
-        JikkyoUpstream? jikkyoUpstream = null)
+        JikkyoUpstream? jikkyoUpstream = null,
+        AdminSettings? admin = null)
     {
         // ASP.NET Core と HttpClient のログは URL (OAuth のコードや state を含む) を書くので、警告より下は出さない
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
@@ -48,15 +50,21 @@ public static class Hub
             });
         }
 
+        AdminFeature.Add(builder, admin, hub.PublicOrigin);
         NiconicoFeature.Add(builder.Services, niconico, upstream);
         RankingFeature.Add(builder.Services, ranking);
         JikkyoFeature.Add(builder.Services, jikkyo, jikkyoUpstream);
 
         var app = builder.Build();
         if (hub.TrustedProxies.Count > 0) app.UseForwardedHeaders();
-        // 画面は持たない。返すのは JSON・短い文・リダイレクトだけなので、どれにも同じ制限のヘッダを付ける
+        // 管理画面のほかは、返すのが JSON・短い文・リダイレクトだけなので、どれにも同じ制限のヘッダを付ける
         app.Use((context, next) =>
         {
+            if (admin is not null && context.Request.Path.StartsWithSegments(AdminFeature.Root))
+            {
+                AdminFeature.WriteHeaders(context);
+                return next(context);
+            }
             var headers = context.Response.Headers;
             headers.CacheControl = "no-store";
             headers["Referrer-Policy"] = "no-referrer";
@@ -65,11 +73,13 @@ public static class Hub
             return next(context);
         });
         app.UseRateLimiter();
+        AdminFeature.Use(app, hub.PublicOrigin);
 
         app.MapGet("/healthz", (RequestDelegate)(context => context.Response.WriteAsync("ok")));
         NiconicoFeature.Map(app);
         RankingFeature.Map(app);
         JikkyoFeature.Map(app);
+        AdminFeature.Map(app);
         return app;
     }
 

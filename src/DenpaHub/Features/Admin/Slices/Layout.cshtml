@@ -1,0 +1,46 @@
+@inherits RazorLayoutSlice<LayoutModel>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="@Assets.Url("icon.svg")" type="image/svg+xml" />
+    @foreach (var css in new[] { "blades.css", "app.css" })
+    {
+        if (Assets.Url(css) is { } url)
+        {
+            <link rel="stylesheet" href="@url" />
+        }
+    }
+    @if (Assets.Url("htmx.js") is { } htmx)
+    {
+        <meta name="htmx-config" content='{"extensions":"hx-head","defaultTimeout":10000}' />
+        <script src="@htmx" defer></script>
+    }
+    <title>@Model.Title | denpa-hub</title>
+</head>
+@* リンクとフォームで、変わる所だけを入れ替える。続けて押したら最後のものへ移り、送っている間はボタンを押せなくする *@
+<body hx-boost:inherited="swap:innerMorph" hx-sync:inherited="body:queue last" hx-disable:inherited="findAll button" hx-indicator:inherited="body"
+      hx-config:inherited='{"headers":{"HX-Version":"@Assets.Url("htmx.js")"}}'>
+@* 移った先のタイトルを読み上げに伝える *@
+<p class="page-title" role="status">@Model.Title</p>
+<header class="page bar">
+    <a class="logo" href="@AdminFeature.Root">denpa-hub</a>
+    @if (Model.Links.Count > 0)
+    {
+        <nav class="links" aria-label="主な画面">
+            @foreach (var l in Model.Links)
+            {
+                <a class="pick-line" href="@l.Href" aria-current="@(Model.Path == l.Href ? "page" : null)">@l.Label</a>
+            }
+        </nav>
+    }
+</header>
+<main class="page">
+    @await RenderBodyAsync()
+</main>
+</body>
+</html>

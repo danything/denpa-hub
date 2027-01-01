@@ -1,0 +1,490 @@
+/*
+  見た目は danything/denpa の docs/design.md に合わせる。値の名前 (--dp-*) も denpa と同じにする。作りは danything/ennichi の app.css と同じで、使うものだけを置く。
+  土台は Blades (blades.css。Dockerfile が使う部品だけを取る)。@layer blades に入っているので、ここの規則がいつも勝つ
+*/
+:root {
+  color-scheme: light dark;
+  --pico-font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --pico-font-size: 100%;
+  --pico-line-height: 1.6;
+  --pico-background-color: light-dark(#fff, #0b0c0f);
+  --dp-primary-text: light-dark(#02659a, #01aaff); /* 主の色 (--pico-primary) を字にするとき (選んでいる画面) */
+  --dp-muted: light-dark(#555e70, #9aa3b5);
+  --dp-subtle: light-dark(#eff1f4, #1a1b20);
+  --dp-pop: light-dark(#fff, #1f2026);
+  --dp-item: light-dark(#fff, #16171c);
+  --dp-item-shadow: 0 1px 2px light-dark(rgb(24 28 37 / 0.08), transparent), 0 2px 8px light-dark(rgb(24 28 37 / 0.06), transparent);
+  --dp-shadow-pop: 0 4px 12px light-dark(rgb(24 28 37 / 0.08), rgb(0 0 0 / 0.3)), 0 16px 36px -8px light-dark(rgb(24 28 37 / 0.16), rgb(0 0 0 / 0.5));
+  --dp-field: light-dark(rgb(0 37 92 / 0.11), rgb(211 220 255 / 0.13));
+  --dp-rec: #d93526;
+  --dp-rec-text: light-dark(#9b2318, #f38f79);
+  --dp-warn: #c79400;
+  --dp-warn-text: light-dark(#694d00, #fecc63);
+  --dp-secondary: light-dark(#2a3140, #dfe3eb);
+
+  --dp-radius: 0.5rem;
+  --dp-radius-full: 999px;
+  --dp-item-radius: calc(var(--dp-radius) + 0.5rem);
+  --dp-space-1: 0.25rem;
+  --dp-space-2: 0.5rem;
+  --dp-space-3: 0.75rem;
+  --dp-space-4: 1rem;
+  --dp-space-6: 2rem;
+  --dp-list-gap: 0.375rem;
+  --dp-item-h: 4rem;
+  --dp-mark: 2px;
+  --dp-btn-h: 2.625rem;
+  --dp-text-xs: 0.75rem;
+  --dp-text-sm: 0.875rem;
+  --dp-text-lg: 1.125rem;
+  --dp-text-xl: 1.5rem;
+  --dp-duration: 120ms;
+  --dp-duration-move: 300ms;
+  --dp-ease-spring: linear(0, 0.06 4%, 0.24 9%, 0.5 15%, 0.74 22%, 0.9 30%, 1.02 40%, 1.04 48%, 1.02 60%, 1 75%, 1);
+  --dp-gutter: 1rem;
+}
+
+/* 操作の層の面。メニューの面を 92% 残し、下を流れる中身をうっすら見せる (ぼかさない) */
+:root {
+  --dp-float: color-mix(in srgb, var(--dp-pop) 92%, transparent);
+  --dp-hover-soft: color-mix(in srgb, var(--dp-subtle) 55%, transparent);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --dp-item-h: 4.5rem;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --dp-float: var(--dp-pop);
+  }
+}
+
+/* 長い画面と短い画面を行き来しても、横にずれないように */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* 日本語は文節で折り返す */
+body {
+  word-break: auto-phrase;
+  line-break: strict;
+  /* 横にした iPhone の切り欠きを避ける (viewport-fit=cover) */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--dp-text-xl);
+}
+
+h2 {
+  font-size: var(--dp-text-lg);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--pico-primary);
+}
+
+/* キーボードで触っているところは外側に 2px の線。マウスで押したときは出さない */
+:focus-visible {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--dp-muted);
+}
+
+.small {
+  font-size: var(--dp-text-sm);
+}
+
+/* 時刻の桁をそろえる */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding-inline: var(--dp-gutter);
+}
+
+main.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-4);
+  padding-top: calc(var(--dp-space-4) + env(safe-area-inset-top));
+  padding-bottom: var(--dp-space-6);
+}
+
+/* 頭の 1 行。地の上に平らに置く (浮かせるのは中身が裏を流れるものだけ) */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--dp-space-2);
+  min-height: 3.5rem;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dp-space-2);
+  margin-inline-end: auto;
+  color: inherit;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+
+/* 頭のナビ (広い画面)。いまの画面は主の色の太字と、字の幅いっぱいの下線 */
+.links {
+  display: flex;
+  gap: 0.125rem;
+}
+
+.links a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: var(--dp-space-3);
+  border-radius: var(--dp-radius-full);
+  color: inherit;
+  font-size: var(--dp-text-sm);
+  text-decoration: none;
+}
+
+/* 狭い画面は、主な画面への行き来を画面の下に置く */
+@media (max-width: 767.98px) {
+  .links {
+    position: fixed;
+    inset: auto calc(0.75rem + env(safe-area-inset-right)) calc(var(--dp-space-2) + env(safe-area-inset-bottom)) calc(0.75rem + env(safe-area-inset-left));
+    z-index: 40;
+    justify-content: space-around;
+    padding: var(--dp-space-1);
+    border-radius: var(--dp-radius-full);
+    background: var(--dp-float);
+    box-shadow: var(--dp-shadow-pop);
+  }
+
+  .links a {
+    white-space: nowrap;
+  }
+
+  body:has(.links) main.page {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom) + var(--dp-space-6));
+  }
+}
+
+@media (hover: hover) {
+  .links a:hover,
+  summary:hover {
+    background: var(--dp-hover-soft);
+  }
+}
+
+/* ---- 何行かある一覧。1 件ずつ件の面に乗せ、線で区切らない ---- */
+
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-list-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--dp-item-h);
+  padding: var(--dp-space-2) var(--dp-space-3);
+  border-radius: var(--dp-item-radius);
+  background: var(--dp-item);
+  box-shadow: var(--dp-item-shadow);
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 空の状態。一覧の場所の真ん中に、太字の一言と控えた字の案内 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--dp-space-2);
+  padding: var(--dp-space-6) var(--dp-space-4);
+  text-align: center;
+}
+
+/* ---- ボタン ---- */
+
+/* 主のボタン。操作の層の面と影のカプセルで、字は本文の色の太字 (色では塗らない)。1 画面に 1 つ */
+:where(button:not([rel])),
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--dp-btn-h);
+  padding: 0 var(--dp-space-4);
+  border: 0;
+  border-radius: var(--dp-radius-full);
+  background: var(--dp-float);
+  box-shadow: var(--dp-shadow-pop);
+  color: var(--pico-color);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: scale var(--dp-duration-move) var(--dp-ease-spring);
+}
+
+:where(button:not([rel])):hover,
+.button:hover {
+  background: var(--dp-pop);
+}
+
+/* 押すと少し縮み、離すとばねで戻る */
+:where(button:not([rel])):active,
+.button:active {
+  scale: 0.97;
+  transition-duration: var(--dp-duration);
+}
+
+/* 控えのボタン。地も影も無く、乗せたら薄い地 */
+button.secondary {
+  background: transparent;
+  box-shadow: none;
+  color: var(--dp-secondary);
+  font-weight: 400;
+}
+
+button.secondary:hover {
+  background: var(--dp-hover-soft);
+}
+
+/* ---- 入力欄。線も凹みも付けず、地より一段濃い面だけ。ラベルはいつも見せる ---- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-1);
+}
+
+.field > span:first-child {
+  color: var(--dp-muted);
+  font-size: var(--dp-text-xs);
+}
+
+.field :is(input, select) {
+  width: 100%;
+  min-height: var(--dp-btn-h);
+  padding: var(--dp-space-2) var(--dp-space-3);
+  border: 0;
+  border-radius: var(--dp-radius);
+  background: var(--dp-field);
+  color: inherit;
+  font: inherit;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dp-space-3);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dp-space-2);
+}
+
+/* 選んでいる画面。主の色の太字と、字の幅いっぱいの下線 */
+.pick-line[aria-current] {
+  color: var(--dp-primary-text);
+  font-weight: 700;
+}
+
+.pick-line[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--dp-space-3);
+  bottom: 0.2rem;
+  height: var(--dp-mark);
+  border-radius: var(--dp-mark);
+  background: var(--pico-primary);
+}
+
+/* ---- 絞り込みと、1 行の追加 ---- */
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  align-items: end;
+  gap: var(--dp-space-3);
+}
+
+.add {
+  display: flex;
+  align-items: end;
+  gap: var(--dp-space-3);
+}
+
+.add .field {
+  flex: 1;
+  max-width: 28rem;
+}
+
+/* ---- 件の中 ---- */
+
+.meta,
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dp-space-2);
+}
+
+.meta,
+.who {
+  font-size: var(--dp-text-sm);
+}
+
+.meta {
+  color: var(--dp-muted);
+}
+
+/* 本文と番組名は改行と長い語をそのまま受け、横にはみ出させない */
+.text {
+  overflow-wrap: anywhere;
+}
+
+summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: var(--dp-space-3);
+  border-radius: var(--dp-radius-full);
+  color: var(--dp-secondary);
+  font-size: var(--dp-text-sm);
+  cursor: pointer;
+}
+
+summary::after {
+  content: "▾";
+  margin-inline-start: var(--dp-space-1);
+}
+
+details[open] {
+  display: flex;
+  align-items: center;
+}
+
+/* 状態だけに使うバッジ */
+.tag {
+  display: inline-block;
+  padding: 0 var(--dp-space-2);
+  border-radius: var(--dp-radius-full);
+  font-size: var(--dp-text-xs);
+  font-weight: 700;
+  line-height: 1.75;
+  background: var(--dp-field);
+  white-space: nowrap;
+}
+
+.tag.error {
+  background: color-mix(in srgb, var(--dp-rec) 14%, var(--dp-item));
+  color: var(--dp-rec-text);
+}
+
+.tag.warning {
+  background: color-mix(in srgb, var(--dp-warn) 14%, var(--dp-item));
+  color: var(--dp-warn-text);
+}
+
+button.danger {
+  color: var(--dp-rec-text);
+}
+
+.facts.item {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--dp-space-2) var(--dp-space-4);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--dp-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.item.row {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dp-space-2);
+}
+
+.item.row > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 12rem;
+}
+
+/* ---- ページの移動 (htmx) ---- */
+
+/* 押したらすぐ薄くし、0.3 秒より長くかかったら上に線を出す */
+a:active {
+  opacity: 0.6;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: 2px;
+  background: var(--pico-primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.htmx-request::before {
+  opacity: 1;
+  transition: opacity var(--dp-duration) 0.3s;
+}
+
+/* タイトルは読み上げだけに伝える */
+.page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

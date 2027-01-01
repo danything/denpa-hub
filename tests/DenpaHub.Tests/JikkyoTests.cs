@@ -314,9 +314,9 @@ public sealed class JikkyoTests
         Assert.AreEqual(HttpStatusCode.Forbidden, fourth.StatusCode);
         Assert.AreEqual("blocked", await ErrorOf(fourth));
 
-        // 方針で止めた利用者
+        // 管理画面で止めた利用者
         var stored = h.Hub.App.Services.GetRequiredService<JikkyoStore>().Comments("jk1", 0, long.MaxValue).First(c => c.Text == "1 件め").Author;
-        await h.SetPolicyAsync(JikkyoHarness.PolicyJson().Replace("\"blockedAuthors\": []", $"\"blockedAuthors\": [\"{stored}\"]"));
+        Assert.IsTrue(h.Moderation.Add(BanKind.Author, stored));
         h.Hub.Time.Now += TimeSpan.FromSeconds(10);
         using var blocked = await h.PostAsync(token, "止められた");
         Assert.AreEqual("blocked", await ErrorOf(blocked));
@@ -428,26 +428,6 @@ public sealed class JikkyoTests
     }
 
     [TestMethod]
-    public async Task 方針で消したものは配らず_過去ログにも出さない()
-    {
-        await using var h = await JikkyoHarness.StartAsync();
-        var token = await h.IssueAsync();
-        using var post = await h.PostAsync(token, "消されるコメント");
-        var id = JsonDocument.Parse(await post.Content.ReadAsStringAsync(TestContext.CancellationToken)).RootElement.GetProperty("id").GetString();
-        await h.SetPolicyAsync(JikkyoHarness.PolicyJson().Replace("\"removedComments\": []", $"\"removedComments\": [\"{id}\"]"));
-        var stored = h.Hub.App.Services.GetRequiredService<JikkyoStore>().Comments("jk1", 0, long.MaxValue).Single();
-        Assert.IsTrue(stored.Removed);
-        Assert.AreEqual("", stored.Text);
-        var now = h.Hub.Time.Now;
-        using var response = await h.GetAsync(token, $"/jikkyo/channels/jk1/kakolog?from={now.AddMinutes(-5).ToUnixTimeMilliseconds()}&to={now.ToUnixTimeMilliseconds() + 1}");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.CancellationToken));
-        Assert.AreEqual(0, json.RootElement.GetProperty("comments").GetArrayLength());
-        using var live = await h.SubscribeAsync(token);
-        await live.NextAsync();
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await live.CommentsAsync(TimeSpan.FromMilliseconds(500)));
-    }
-
-    [TestMethod]
     public async Task 方針の形が違えば起動しない_動いている間は前のものを使い続ける()
     {
         Assert.Throws<PolicyException>(() => Policy.Parse("""{"retentionDays":30}"""u8));
@@ -474,12 +454,12 @@ public sealed class JikkyoTests
     [TestMethod]
     public async Task 正規化は全角と半角_大小_ひらがなとカタカナを区別しない()
     {
-        Assert.AreEqual("abc", Policy.Fold("ＡＢＣ"));
-        Assert.AreEqual("ねたばれ", Policy.Fold("ネタバレ"));
+        Assert.AreEqual("abc", Moderation.Fold("ＡＢＣ"));
+        Assert.AreEqual("ねたばれ", Moderation.Fold("ネタバレ"));
     }
 
     [TestMethod]
-    public async Task 使われ方の数のコマンドは実況の件数だけを書く()
+    public async Task 使われ方の数は実況の件数だけ()
     {
         await using var h = await JikkyoHarness.StartAsync();
         var first = await h.IssueAsync();
@@ -490,19 +470,9 @@ public sealed class JikkyoTests
         h.Hub.Time.Now += TimeSpan.FromSeconds(5);
         using (var c = await h.PostAsync(first, "みっつめ")) Assert.AreEqual(HttpStatusCode.OK, c.StatusCode);
 
-        var settings = h.Hub.App.Services.GetRequiredService<JikkyoSettings>();
-        using var output = new StringWriter();
-        using var error = new StringWriter();
         // 2 日あとに読む。24 時間より前の書き込みは 24 時間の数に入らない
-        Assert.AreEqual(0, Stats.Run(["stats"], null, settings, h.Hub.Time.Now.AddDays(2), output, error));
-        Assert.AreEqual("""
-            jikkyo_tokens	3
-            jikkyo_tokens_used_7d	3
-            jikkyo_comments_24h	0
-            jikkyo_comments_7d	3
-            jikkyo_homes_7d	2
-            jikkyo_authors_7d	2
-
-            """, output.ToString().ReplaceLineEndings("\n"));
+        var stats = Stats.Read(null, 0, h.Hub.App.Services.GetRequiredService<JikkyoSettings>(), h.Hub.Time.Now.AddDays(2));
+        Assert.IsTrue(stats.All(s => s.Group == "実況"));
+        Assert.AreEqual("トークン 3, 7 日以内に使われたトークン 3, 24 時間以内の独自コメント 0, 7 日以内の独自コメント 3, 7 日以内に書いた家 2, 7 日以内に書いた利用者 2", string.Join(", ", stats.Select(s => $"{s.Label} {s.Value}")));
     }
 }

@@ -7,7 +7,7 @@ namespace DenpaHub.Features.Jikkyo;
 /// **過去ログ API から取得し、1 時間ごとの塊でメモリに持つ。** 端末ごとに取得していたものを hub でまとめ、運営者の負担を減らす。
 /// 決まりと数値のわけは docs/jikkyo.md の「過去ログ」
 /// </summary>
-public sealed class Kakolog(JikkyoSettings settings, HttpClient http, JikkyoStore store, Identity identity, PolicyHolder policy, TimeProvider time, ILogger<Kakolog> log)
+public sealed class Kakolog(JikkyoSettings settings, HttpClient http, JikkyoStore store, Identity identity, Moderation moderation, TimeProvider time, ILogger<Kakolog> log)
 {
     /// <summary>塊の長さ (正時から)</summary>
     public const long Block = 60 * 60_000;
@@ -64,7 +64,6 @@ public sealed class Kakolog(JikkyoSettings settings, HttpClient http, JikkyoStor
         Flush();
 
         var complete = true;
-        var p = policy.Current;
         var list = new List<Comment>();
         var deadline = time.GetUtcNow() + Deadline;
         foreach (var start in starts)
@@ -83,10 +82,10 @@ public sealed class Kakolog(JikkyoSettings settings, HttpClient http, JikkyoStor
             entry.LastUsed = now;
             if (entry.Comments is null) { complete = false; continue; }
             foreach (var comment in entry.Comments)
-                if (comment.At >= from && comment.At < to && !p.IsNg(comment.Text)) list.Add(comment);
+                if (comment.At >= from && comment.At < to && !moderation.IsNg(comment.Text)) list.Add(comment);
         }
         foreach (var own in store.Comments(channel, from, to))
-            if (!own.Removed && !p.IsNg(own.Text)) list.Add(own.ToComment());
+            if (!own.Removed && !moderation.IsNg(own.Text)) list.Add(own.ToComment());
         list.Sort((a, b) => a.At.CompareTo(b.At));
         return (list, complete);
 

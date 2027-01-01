@@ -105,7 +105,7 @@ NX-Jikkyo と過去ログ API の `user_id`・コメントの番号・プレミ�
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `400 {"error":"invalid_request"}`  | JSON でない・`author` の形が違う・`color` などが一覧に無い                                                                    |
 | `400 {"error":"rejected"}`         | 本文が空・方針の `maxLength` (書記素で数える) を超える・改行や制御文字を含む・`/` と英小文字で始まる・方針の NG ワードを含む |
-| `403 {"error":"blocked"}`          | 方針で止めた家か利用者。または、その家が直近 24 時間に書いた利用者の ID が方針の `maxAuthorsPerHome` に達していて、新しい ID で書いた |
+| `403 {"error":"blocked"}`          | 管理画面で止めた家か利用者。または、その家が直近 24 時間に書いた利用者の ID が方針の `maxAuthorsPerHome` に達していて、新しい ID で書いた |
 | `429 {"error":"wait"}`             | 同じ利用者が方針の `postGapSeconds` 以内に書いた                                                                              |
 
 **利用者の ID** は denpa が作ります (denpa のログインの subject か端末の Cookie から作ったハッシュ。中身は hub に渡りません)。
@@ -114,7 +114,7 @@ hub はそのまま持たず、`HMAC-SHA256(JIKKYO_KEY, 家の ID ‖ author)` �
 
 ## 運営の方針
 
-**運営者が決めることは `JIKKYO_POLICY` が指す JSON のファイルに置き、コードには書きません。** hub は 30 秒ごとにファイルを読んで前の中身と比べ、変わっていれば読み直します。ConfigMap のファイルはシンボリックリンクで、書き換えても更新の時刻が変わらないため、時刻では比べません。
+**数と局のように運営者が決めることは `JIKKYO_POLICY` が指す JSON のファイルに置き、コードには書きません。** NG ワードと、書き込みを止める家と利用者は、管理画面で決めます ([admin.md](admin.md#止める一覧))。 hub は 30 秒ごとにファイルを読んで前の中身と比べ、変わっていれば読み直します。ConfigMap のファイルはシンボリックリンクで、書き換えても更新の時刻が変わらないため、時刻では比べません。
 起動したときに読めなければ設定の誤りで止まります。動いている間に読めない・形が違うときは、前のものを使い続けて警告を 1 回出します。
 Kubernetes では ConfigMap を `subPath` を使わずにファイルで載せます (`subPath` だと更新が届きません)。
 
@@ -125,11 +125,7 @@ Kubernetes では ConfigMap を `subPath` を使わずにファイルで載せ�
   "postGapSeconds": 3,
   "relayToNx": true,
   "maxAuthorsPerHome": 8,
-  "channels": ["jk1", "jk2", "jk4", "jk5", "jk6", "jk7", "jk8", "jk9"],
-  "ngWords": [],
-  "blockedHomes": [],
-  "blockedAuthors": [],
-  "removedComments": []
+  "channels": ["jk1", "jk2", "jk4", "jk5", "jk6", "jk7", "jk8", "jk9"]
 }
 ```
 
@@ -141,10 +137,6 @@ Kubernetes では ConfigMap を `subPath` を使わずにファイルで載せ�
 | `relayToNx`         | 独自コメントを NX-Jikkyo にも書くか                                                                                                        |
 | `maxAuthorsPerHome` | 家ごとに、直近 24 時間に書ける利用者の ID の数 (目安。同じ家から新しい ID で同時に書くと、少し超えることがある)                                                                                             |
 | `channels`          | 購読と書き込みを受ける局                                                                                                                   |
-| `ngWords`           | 含む書き込みを断り、配るもの (NX-Jikkyo のものも) からも外します。英字の大小・全角と半角の英数字と記号・ひらがなとカタカナは区別しません |
-| `blockedHomes`      | 書き込みを断る家の ID                                                                                                                      |
-| `blockedAuthors`    | 書き込みを断る利用者の ID (保存してある 32 文字の形)                                                                                       |
-| `removedComments`   | 消す独自コメントの `id`。読み込んだときに本文を消し、控えからも外します                                                                   |
 
 どの欄も要ります。無い・型が違うときは設定の誤りです。知らない欄は無視します。
 
@@ -153,9 +145,8 @@ Kubernetes では ConfigMap を `subPath` を使わずにファイルで載せ�
 **削除の依頼と問い合わせは、メール (info@doany.io) と GitHub の Issue (danything/denpa-hub) で受けます。** 書く人に示す決まりと窓口は [rules.md](rules.md) にあり、
 denpa の書き込みの欄から 1 行でリンクしています。
 
-1. `denpa-hub comments <局> <から> <まで>` をコンテナの中で動かし (`kubectl exec -n denpa-hub deploy/denpa-hub -- /app/denpa-hub comments jk1 2026-11-28T21:00+09:00 2026-11-28T22:00+09:00`)、
-   その区間の独自コメントを `id・時刻・家の ID・利用者の ID・NX-Jikkyo に書けたか・消したか・公式にも書いたか・本文` のタブ区切りで読みます。サーバは立てません
-2. 消すものの `id` を `removedComments` に、止める人を `blockedAuthors` か `blockedHomes` に足します
+管理画面の「コメント」で、局・時刻・本文で絞って探し、「削除」と「削除を確定」を押します。書いた利用者か家の書き込みも、そこから止められます ([admin.md](admin.md))。
+見つからないときは、NX-Jikkyo に書かれたコメントかもしれません。hub は NX-Jikkyo のコメントを保存しないので、NX-Jikkyo の運営者に依頼するよう案内します。hub で止められるのは NG ワードだけです。
 
 - 消したものは本文を空にして行を残します (時刻と利用者の ID は、NX-Jikkyo に中継した写しを見分けるのに使います)。保存期間を過ぎれば行ごと消えます
 - **NX-Jikkyo に中継した写しは、NX-Jikkyo と過去ログ API に残ります。** hub からは消せません。hub は写しを配りませんが (下の[二重にしない](#二重にしない))、
@@ -177,17 +168,7 @@ SQLite のファイル 1 つ (`JIKKYO_DATA`)。番組ランキングと同じボ
 
 ## 使われ方の数
 
-**使われ方の件数は、`denpa-hub stats` をコンテナの中で動かして読みます** (`kubectl exec -n denpa-hub deploy/denpa-hub -- /app/denpa-hub stats`)。
-番組ランキングと同じコマンドで、ランキングも入っていれば先にランキングの数を書きます ([ranking.md](ranking.md#使われ方の数))。書くのは全体の件数だけで、家の ID・利用者の ID・本文は書きません。
-
-| 名前                    | 中身                                                                         |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `jikkyo_tokens`         | 持っているトークンの数 (30 日使われず消したものは入らない)                   |
-| `jikkyo_tokens_used_7d` | 7 日以内に使われたトークン (使った時刻は 1 時間に 1 回だけ書き直すので目安) |
-| `jikkyo_comments_24h`   | 24 時間以内の独自コメント (消したものも入る)                                 |
-| `jikkyo_comments_7d`    | 7 日以内の独自コメント                                                       |
-| `jikkyo_homes_7d`       | 7 日以内に書いた家の数                                                       |
-| `jikkyo_authors_7d`     | 7 日以内に書いた利用者の ID の数                                             |
+管理画面の概要に出ます ([admin.md](admin.md#使われ方の数))。
 
 ## NX-Jikkyo から受ける
 
@@ -287,7 +268,7 @@ Pod のメモリの上限は 384Mi にし、`DOTNET_GCHeapHardLimit` をその 8
 ## 濫用の限界
 
 - トークンを多く作れる人 (アドレスを多く持つ人) は、書き込みと購読の枠を増やせます。家の denpa かを確かめる方法はありません
-- 止めたいときは `blockedHomes`・`blockedAuthors`・`ngWords` を足します。トークンを取り直されれば家の ID は替わります
+- 止めたいときは、管理画面で家・利用者・NG ワードを足します ([admin.md](admin.md))。トークンを取り直されれば家の ID は替わります
 
 ## 記録 (ログ)
 

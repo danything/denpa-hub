@@ -27,16 +27,16 @@ sealed class RankingHarness : IAsyncDisposable
     int nextClient;
 
     /// <summary>方針の JSON。既定は本番 (deploy/ranking-policy.yaml) と同じ</summary>
-    public static string PolicyJson(int minHomes = 2, string hiddenNames = "") => $$"""{"minHomes": {{minHomes}}, "hiddenNames": [{{hiddenNames}}]}""";
+    public static string PolicyJson(int minHomes = 2) => $$"""{"minHomes": {{minHomes}}}""";
 
-    public static async Task<RankingHarness> StartAsync(string? dataPath = null)
+    public static async Task<RankingHarness> StartAsync(string? dataPath = null, string? issuer = null)
     {
         var path = dataPath ?? Path.Combine(Path.GetTempPath(), $"denpa-hub-ranking-{Guid.NewGuid():N}", "ranking.db");
         var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
         var policyPath = Path.Combine(directory, "policy.json");
         if (!File.Exists(policyPath)) await File.WriteAllTextAsync(policyPath, PolicyJson());
-        var hub = await Harness.StartAsync(new() { ["RANKING_DATA"] = path, ["RANKING_MARK_KEY"] = MarkKey, ["RANKING_POLICY"] = policyPath });
+        var hub = await Harness.StartAsync(new(issuer is null ? Harness.AdminEnv(directory) : Harness.AdminEnv(directory, issuer)) { ["RANKING_DATA"] = path, ["RANKING_MARK_KEY"] = MarkKey, ["RANKING_POLICY"] = policyPath });
         return new RankingHarness { Hub = hub, DataPath = path, PolicyPath = policyPath };
     }
 
@@ -808,12 +808,10 @@ public sealed class RankingTests
     [TestMethod]
     [DataRow("{ broken", "JSON として読めません")]
     [DataRow("[]", "オブジェクト")]
-    [DataRow("""{"hiddenNames": []}""", "minHomes は 1〜100 の整数")]
-    [DataRow("""{"minHomes": 0, "hiddenNames": []}""", "minHomes は 1〜100 の整数")]
-    [DataRow("""{"minHomes": 101, "hiddenNames": []}""", "minHomes は 1〜100 の整数")]
-    [DataRow("""{"minHomes": 2.5, "hiddenNames": []}""", "minHomes は 1〜100 の整数")]
-    [DataRow("""{"minHomes": 2}""", "hiddenNames は文字列の配列")]
-    [DataRow("""{"minHomes": 2, "hiddenNames": [1]}""", "hiddenNames は文字列の配列")]
+    [DataRow("{}", "minHomes は 1〜100 の整数")]
+    [DataRow("""{"minHomes": 0}""", "minHomes は 1〜100 の整数")]
+    [DataRow("""{"minHomes": 101}""", "minHomes は 1〜100 の整数")]
+    [DataRow("""{"minHomes": 2.5}""", "minHomes は 1〜100 の整数")]
     public async Task 方針の形が違えば読まない(string json, string expected)
     {
         var error = Assert.Throws<PolicyException>(() => RankingPolicy.Parse(Encoding.UTF8.GetBytes(json)));
@@ -821,17 +819,8 @@ public sealed class RankingTests
     }
 
     [TestMethod]
-    public async Task 方針は知らない欄を無視し_名前は前後の空白を除いて比べる()
-    {
-        var policy = RankingPolicy.Parse("""{"minHomes": 3, "hiddenNames": [" 偽の名前 ", ""], "note": "x"}"""u8);
-        Assert.AreEqual(3, policy.MinHomes);
-        Assert.HasCount(1, policy.HiddenNames);
-        Assert.IsTrue(policy.Hides("偽の名前"));
-        Assert.IsTrue(policy.Hides("  偽の名前"));
-        // 文字が違えば当てない (全角と半角・前置きや話数の違いも)
-        Assert.IsFalse(policy.Hides("偽の名前 #2"));
-        Assert.IsFalse(policy.Hides("偽ノ名前"));
-    }
+    public async Task 方針は知らない欄を無視する() =>
+        Assert.AreEqual(3, RankingPolicy.Parse("""{"minHomes": 3, "hiddenNames": ["x"]}"""u8).MinHomes);
 
     [TestMethod]
     public async Task 起動のときに方針のファイルを読めなければ設定の誤り()
@@ -844,7 +833,7 @@ public sealed class RankingTests
             var settings = new RankingSettings(Path.Combine(directory, "ranking.db"), Convert.FromBase64String(RankingHarness.MarkKey), path);
             var missing = Assert.Throws<SettingsException>(() => new RankingPolicyHolder(settings));
             Assert.Contains("RANKING_POLICY のファイルを読めません", missing!.Message);
-            await File.WriteAllTextAsync(path, """{"minHomes": 0, "hiddenNames": []}""", TestContext.CancellationToken);
+            await File.WriteAllTextAsync(path, """{"minHomes": 0}""", TestContext.CancellationToken);
             var bad = Assert.Throws<SettingsException>(() => new RankingPolicyHolder(settings));
             Assert.Contains("RANKING_POLICY の中身が違います (minHomes", bad!.Message);
         }
@@ -855,7 +844,7 @@ public sealed class RankingTests
     }
 
     [TestMethod]
-    public async Task 方針の_hiddenNames_の番組は出さず_読み直したら毎時_0_分を待たずに外す()
+    public async Task 止めた名前の番組は_毎時_0_分を待たずに外し_作り直しても出さない()
     {
         await using var h = await RankingHarness.StartAsync();
         var start = h.Time.Now.AddDays(1);
@@ -864,14 +853,14 @@ public sealed class RankingTests
         var before = await h.RankingAsync(tokens[0]);
         Assert.AreEqual("1:偽の名前 2:本当の番組", string.Join(" ", Entries(before).Select(e => $"{e.GetProperty("rank")}:{e.GetProperty("name").GetString()}")));
 
-        // 0 分のあとに入った票は、方針を読み直しても順位に出ない (読み直すのは方針だけ)
+        // 0 分のあとに入った票は、番組を外しても順位に出ない (票は読み直さない)
         await h.VoteManyAsync(5, RankingHarness.Airing(3, start, name: "あとから入った番組"));
-        await h.SetPolicyAsync(RankingHarness.PolicyJson(hiddenNames: "\" 偽の名前\""));
+        h.Hub.App.Services.GetRequiredService<Moderation>().Add(BanKind.Program, " 偽の名前");
+        h.Hub.App.Services.GetRequiredService<RankingBoard>().Apply();
         using var response = await h.ViewAsync(tokens[0]);
         var after = await BodyOf(response);
         Assert.AreEqual("1:本当の番組", string.Join(" ", Entries(after).Select(e => $"{e.GetProperty("rank")}:{e.GetProperty("name").GetString()}")));
         Assert.AreEqual(before.GetProperty("generated_at").GetString(), after.GetProperty("generated_at").GetString());
-        Assert.Contains("ranking policy reloaded", string.Join('\n', h.Hub.Logs.Lines));
 
         // 毎時 0 分に作り直しても出さない
         var rebuilt = Entries(await h.RankingAsync(tokens[0]));
@@ -888,6 +877,7 @@ public sealed class RankingTests
         Assert.HasCount(2, Entries(await h.RankingAsync(tokens[0])));
 
         await h.SetPolicyAsync(RankingHarness.PolicyJson(minHomes: 3));
+        Assert.Contains("ranking policy reloaded", string.Join('\n', h.Hub.Logs.Lines));
         using (var raised = await h.ViewAsync(tokens[0]))
             Assert.AreEqual(3, Entries(await BodyOf(raised)).Single().GetProperty("votes").GetInt32());
 
@@ -905,7 +895,7 @@ public sealed class RankingTests
     public async Task 動いている間に方針の形が違っても前のものを使い続け_警告は_1_回()
     {
         await using var h = await RankingHarness.StartAsync();
-        await h.SetPolicyAsync("""{"minHomes": 0, "hiddenNames": []}""");
+        await h.SetPolicyAsync("""{"minHomes": 0}""");
         await h.SetPolicyAsync("{ broken");
         var holder = h.Hub.App.Services.GetRequiredService<RankingPolicyHolder>();
         Assert.AreEqual(2, holder.Current.MinHomes);
@@ -921,7 +911,7 @@ public sealed class RankingTests
     }
 
     [TestMethod]
-    public async Task 使われ方の数のコマンドは件数だけをタブ区切りで書く()
+    public async Task 使われ方の数は件数だけ()
     {
         await using var h = await RankingHarness.StartAsync();
         var start = h.Time.Now.AddDays(1);
@@ -933,28 +923,7 @@ public sealed class RankingTests
         h.Time.Now = h.Time.Now.AddDays(8);
         using (var sent = await h.SendAsync(tokens[0])) Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
 
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        Assert.AreEqual(0, Stats.Run(["stats"], h.Settings, null, h.Time.Now, output, error));
-        Assert.AreEqual("""
-            ranking_tokens	4
-            ranking_tokens_sent_24h	1
-            ranking_tokens_sent_7d	1
-            ranking_tokens_never_sent	1
-            ranking_airings	2
-            ranking_min_homes	2
-            ranking_airings_min_homes	1
-            ranking_tallies	0
-
-            """, output.ToString().ReplaceLineEndings("\n"));
-        Assert.DoesNotContain("数に出ない番組", output.ToString());
-
-        using (var usage = new StringWriter())
-            Assert.AreEqual(2, Stats.Run(["stats", "--all"], h.Settings, null, h.Time.Now, output, usage));
-        using (var none = new StringWriter())
-        {
-            Assert.AreEqual(2, Stats.Run(["stats"], null, null, h.Time.Now, output, none));
-            Assert.Contains("RANKING_DATA も JIKKYO_DATA も", none.ToString());
-        }
+        var stats = Stats.Read(h.Settings, 2, null, h.Time.Now);
+        Assert.AreEqual("トークン 4, 24 時間以内に送ったトークン 1, 7 日以内に送ったトークン 1, まだ送っていないトークン 1, 票のある放送 2, 2 家以上の放送 1, 集計した放送 0", string.Join(", ", stats.Select(s => $"{s.Label} {s.Value}")));
     }
 }

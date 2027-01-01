@@ -2,3 +2,6 @@ bin/
 obj/
 out/
 TestResults/
+# Dockerfile が置く
+src/DenpaHub/wwwroot/admin/blades.css
+src/DenpaHub/wwwroot/admin/htmx.js

@@ -1,0 +1,38 @@
+@inherits RazorSlice<BansModel>
+@implements IUsesLayout<Layout, LayoutModel>
+@functions {
+    const string Path = AdminFeature.Root + "/bans";
+    public LayoutModel LayoutModel => new("止める一覧", Model.Links, Path);
+}
+<h1>止める一覧</h1>
+@foreach (var (kind, title, label, help) in BansModel.Kinds)
+{
+    <section class="section">
+        <h2>@title</h2>
+        <p class="muted small">@help</p>
+        @* 足すと id が替わり、入力欄が空に戻る (入れ替えは、触っている欄の文字を残すため) *@
+        <form class="add" id="add-@(kind)-@Model.Bans.Count(b => b.Kind == kind)" method="post" action="@Path">
+            <input type="hidden" name="kind" value="@kind" />
+            <input type="hidden" name="back" value="@Path" />
+            <label class="field"><span>@label</span><input name="value" required maxlength="@Moderation.MaxLength" autocomplete="off" /></label>
+            <button>追加</button>
+        </form>
+        <ul class="item-list">
+            @foreach (var ban in Model.Bans.Where(b => b.Kind == kind))
+            {
+                <li class="item row">
+                    <div>
+                        <span class="text">@ban.Value</span>
+                        <span class="small muted num">@Format.Time(ban.At) から</span>
+                    </div>
+                    <form method="post" action="@Path/remove">
+                        <input type="hidden" name="kind" value="@kind" />
+                        <input type="hidden" name="value" value="@ban.Value" />
+                        <input type="hidden" name="back" value="@Path" />
+                        <button class="secondary">外す</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+}

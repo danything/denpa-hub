@@ -173,15 +173,14 @@ sealed class JikkyoHarness : IAsyncDisposable
           "postGapSeconds": 3,
           "relayToNx": true,
           "maxAuthorsPerHome": 3,
-          "channels": ["jk1", "jk9"],
-          "ngWords": ["ねたばれ"],
-          "blockedHomes": [],
-          "blockedAuthors": [],
-          "removedComments": []
+          "channels": ["jk1", "jk9"]
         }
         """;
 
-    public static async Task<JikkyoHarness> StartAsync()
+    public Moderation Moderation => Hub.App.Services.GetRequiredService<Moderation>();
+
+    /// <param name="issuer">管理画面にログインするテストだけが渡す (<see cref="FakeIdp"/>)</param>
+    public static async Task<JikkyoHarness> StartAsync(string? issuer = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"denpa-hub-jikkyo-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -189,11 +188,13 @@ sealed class JikkyoHarness : IAsyncDisposable
         await File.WriteAllTextAsync(policyPath, PolicyJson());
         var nx = await FakeNx.StartAsync();
         var hub = await Harness.StartAsync(
-            new() { ["JIKKYO_DATA"] = Path.Combine(directory, "jikkyo.db"), ["JIKKYO_KEY"] = Key, ["JIKKYO_POLICY"] = policyPath },
+            new(issuer is null ? Harness.AdminEnv(directory) : Harness.AdminEnv(directory, issuer)) { ["JIKKYO_DATA"] = Path.Combine(directory, "jikkyo.db"), ["JIKKYO_KEY"] = Key, ["JIKKYO_POLICY"] = policyPath },
             new JikkyoUpstream(nx.Connect, nx.Server.CreateHandler()),
             FakeNx.Origin,
             FakeNx.KakologOrigin);
-        return new JikkyoHarness { Hub = hub, Nx = nx, PolicyPath = policyPath };
+        var harness = new JikkyoHarness { Hub = hub, Nx = nx, PolicyPath = policyPath };
+        harness.Moderation.Add(BanKind.Word, "ねたばれ");
+        return harness;
     }
 
     /// <summary>方針を書き換えて、読み直しを 1 回動かす</summary>

@@ -2,10 +2,10 @@
 
     <!--
         各家庭の denpa から使う、Doa が動かす共通のサーバ (README.md)。
-        機能ごとに Features/<名前>/ にまとめる。ニコニコの OAuth の中継 (docs/niconico.md)・番組ランキング (docs/ranking.md)・実況のコメントの中継 (docs/jikkyo.md)。
+        機能ごとに Features/<名前>/ にまとめる。ニコニコの OAuth の中継 (docs/niconico.md)・番組ランキング (docs/ranking.md)・実況のコメントの中継 (docs/jikkyo.md)・管理画面 (docs/admin.md)。
 
-        Native AOT で実行ファイルにし、chiseled のイメージに置く。依存のパッケージは Microsoft.Data.Sqlite だけ
-        (ランキングと実況のデータ。AOT で動くことを確かめた。組み込みの SQLite の libe_sqlite3.so を実行ファイルの隣に置く)。
+        Native AOT で実行ファイルにし、chiseled のイメージに置く。Microsoft.Data.Sqlite はランキングと実況のデータと管理画面の止める一覧に使う
+        (組み込みの SQLite の libe_sqlite3.so を実行ファイルの隣に置く)。OpenIdConnect と RazorSlices は管理画面だけが使う。
     -->
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
@@ -19,7 +19,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
+        <!-- OpenIdConnect が引く 10.0.2 に GHSA-jhxf-6qff-p2jg があるので、直したものを直接参照する。11.0.1 以上を引くようになったら消す -->
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
         <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+        <PackageReference Include="RazorSlices" Version="0.12.2" />
     </ItemGroup>
 
     <ItemGroup>

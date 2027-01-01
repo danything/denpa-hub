@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace DenpaHub.Features.Jikkyo;
 
 /// <summary>
-/// 保存した独自コメント 1 件 (読み出しと <c>denpa-hub comments</c> 用)。
+/// 保存した独自コメント 1 件。
 /// <paramref name="Official"/> は公式のニコニコ実況に書いた人の denpa が、録画のために hub にも送ったもの (過去ログでだけ返す)
 /// </summary>
 public sealed record StoredComment(string Id, string Channel, long At, string Text, string? Mail, string Home, string Author, bool Relayed, bool Removed = false, bool Official = false)
@@ -66,7 +66,7 @@ public sealed class JikkyoStore : IDisposable
     /// <summary>トークンの SHA-256</summary>
     public static byte[] Hash(string token) => SHA256.HashData(Encoding.ASCII.GetBytes(token));
 
-    /// <summary>家の ID。トークンの SHA-256 の先頭 8 バイトの 16 進 (方針で止めるときと、削除依頼を調べるときに使う)</summary>
+    /// <summary>家の ID。トークンの SHA-256 の先頭 8 バイトの 16 進 (管理画面で止めるときに使う)</summary>
     public static string HomeOf(byte[] hash) => Convert.ToHexStringLower(hash.AsSpan(0, 8));
 
     public string IssueToken(DateTimeOffset now)
@@ -189,25 +189,17 @@ public sealed class JikkyoStore : IDisposable
     }
 
     /// <summary>
-    /// 方針で消すことにした独自コメントを消す。消した数。行は残して本文を空にし、印を付ける (時刻と利用者の ID は、NX-Jikkyo に中継した写しを見分けるのに使う)
+    /// 独自コメントを消す。行は残して本文を空にし、印を付ける (時刻と利用者の ID は、NX-Jikkyo に中継した写しを見分けるのに使う)
     /// </summary>
-    public int Remove(IEnumerable<string> ids)
+    public void Remove(string id)
     {
-        var removed = 0;
         lock (gate)
         {
-            using var transaction = db.BeginTransaction();
-            foreach (var id in ids)
-            {
-                using var command = db.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = "UPDATE comments SET text = '', mail = NULL, removed = 1 WHERE id = $id AND removed = 0";
-                command.Parameters.AddWithValue("$id", id);
-                removed += command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            using var command = db.CreateCommand();
+            command.CommandText = "UPDATE comments SET text = '', mail = NULL, removed = 1 WHERE id = $id AND removed = 0";
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
         }
-        return removed;
     }
 
     /// <summary>保存期間を過ぎた独自コメントと、使われなくなったトークンを消す</summary>
